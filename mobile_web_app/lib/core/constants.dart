@@ -31,53 +31,80 @@ const carrierByMnc = <int, String>{
 
 const carrierColors = <String, Color>{
   'Maxis': Color(0xFF10B981),
-  'CelcomDigi': Color(0xFF3B82F6),
-  'U Mobile': Color(0xFFF97316),
-  'Unifi': Color(0xFFEF4444),
-  'Yes': Color(0xFF06B6D4),
+  'CelcomDigi': Color(0xFF2563EB),
+  'U Mobile': Color(0xFFEA580C),
+  'Unifi': Color(0xFFDC2626),
+  'Yes': Color(0xFF0891B2),
 };
 
 Color carrierColor(String carrier) =>
-    carrierColors[carrier] ?? const Color(0xFF9FB2C8);
+    carrierColors[carrier] ?? const Color(0xFF5B6B7F);
 
-class PresetLocation {
+class AreaLocation {
+  final String district;
+  final String state;
+  final double lat;
+  final double lon;
+
+  const AreaLocation(this.district, this.state, this.lat, this.lon);
+
+  String get label => district == state ? district : '$district, $state';
+}
+
+const fallbackLocation = AreaLocation('Skudai', 'Johor', 1.5344, 103.6593);
+
+const areaLocations = [
+  AreaLocation('Kuala Lumpur', 'Kuala Lumpur', 3.1390, 101.6869),
+  AreaLocation('Putrajaya', 'Putrajaya', 2.9184, 101.6798),
+  AreaLocation('Shah Alam', 'Selangor', 3.0730, 101.5180),
+  AreaLocation('Sepang', 'Selangor', 2.7450, 101.7100),
+  AreaLocation('Seremban', 'Negeri Sembilan', 2.7297, 101.9384),
+  AreaLocation('Nilai', 'Negeri Sembilan', 2.8000, 101.7984),
+  AreaLocation('Ayer Keroh', 'Melaka', 2.2846, 102.3210),
+  AreaLocation('Alor Gajah', 'Melaka', 2.3833, 102.2077),
+  AreaLocation('Muar', 'Johor', 2.0500, 102.5700),
+  AreaLocation('Kulai', 'Johor', 1.6634, 103.5902),
+  AreaLocation('Johor Bahru', 'Johor', 1.4927, 103.7414),
+  AreaLocation('Skudai', 'Johor', 1.5344, 103.6593),
+  AreaLocation('Ipoh', 'Perak', 4.5975, 101.0901),
+  AreaLocation('Penang', 'Pulau Pinang', 5.4140, 100.3290),
+  AreaLocation('Kuantan', 'Pahang', 3.8166, 103.3260),
+  AreaLocation('Kuala Terengganu', 'Terengganu', 5.3290, 103.1370),
+  AreaLocation('Kota Bharu', 'Kelantan', 6.1180, 102.2380),
+  AreaLocation('Kuching', 'Sarawak', 1.5600, 110.3450),
+  AreaLocation('Kota Kinabalu', 'Sabah', 5.9800, 116.0720),
+];
+
+class RouteStop {
   final String name;
   final double lat;
   final double lon;
 
-  const PresetLocation(this.name, this.lat, this.lon);
+  const RouteStop(this.name, this.lat, this.lon);
 }
-
-const presetLocations = [
-  PresetLocation('Putrajaya', 2.9184, 101.6798),
-  PresetLocation('Skudai, JB', 1.5344, 103.6593),
-  PresetLocation('Johor Bahru', 1.4927, 103.7414),
-  PresetLocation('Kuala Lumpur', 3.1390, 101.6869),
-  PresetLocation('Kota Bharu', 6.1180, 102.2380),
-  PresetLocation('Kuantan', 3.8166, 103.3260),
-  PresetLocation('Kuala Terengganu', 5.3290, 103.1370),
-  PresetLocation('Penang', 5.4140, 100.3290),
-  PresetLocation('Kuching', 1.5600, 110.3450),
-  PresetLocation('Kota Kinabalu', 5.9800, 116.0720),
-];
 
 class PresetRoute {
   final String name;
-  final List<PresetLocation> stops;
+  final String shortLabel;
+  final List<RouteStop> stops;
 
-  const PresetRoute(this.name, this.stops);
+  const PresetRoute(this.name, this.shortLabel, this.stops);
 }
 
 const presetRoutes = [
-  PresetRoute('KL → Skudai (North-South Expressway)', [
-    PresetLocation('Kuala Lumpur', 3.1390, 101.6869),
-    PresetLocation('Melaka (Ayer Keroh)', 2.2846, 102.3210),
-    PresetLocation('Skudai, JB', 1.5344, 103.6593),
+  PresetRoute('KL → Skudai (North–South Expressway)', 'KL → Skudai', [
+    RouteStop('KL Sentral', 3.1343, 101.6865),
+    RouteStop('Putrajaya', 2.9184, 101.6798),
+    RouteStop('Seremban', 2.7297, 101.9384),
+    RouteStop('Ayer Keroh R&R', 2.2846, 102.3210),
+    RouteStop('Pagoh R&R', 2.1467, 102.7719),
+    RouteStop('Kulai', 1.6634, 103.5902),
+    RouteStop('UTM Skudai', 1.5600, 103.6365),
   ]),
-  PresetRoute('Putrajaya → Johor Bahru (coastal)', [
-    PresetLocation('Putrajaya', 2.9184, 101.6798),
-    PresetLocation('Melaka (Alor Gajah)', 2.3800, 102.2000),
-    PresetLocation('Johor Bahru', 1.4927, 103.7414),
+  PresetRoute('Putrajaya → Johor Bahru (coastal)', 'Putrajaya → JB', [
+    RouteStop('Putrajaya', 2.9184, 101.6798),
+    RouteStop('Alor Gajah', 2.3833, 102.2077),
+    RouteStop('Johor Bahru', 1.4927, 103.7414),
   ]),
 ];
 

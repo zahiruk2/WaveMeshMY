@@ -98,6 +98,53 @@ class DistrictHealth {
       );
 }
 
+class NearbyTower {
+  final String carrier;
+  final int? mnc;
+  final String? radio;
+  final String? siteName;
+  final String? district;
+  final String? state;
+  final double? distanceM;
+
+  const NearbyTower({
+    required this.carrier,
+    this.mnc,
+    this.radio,
+    this.siteName,
+    this.district,
+    this.state,
+    this.distanceM,
+  });
+
+  factory NearbyTower.fromJson(Map<String, dynamic> json) => NearbyTower(
+        carrier: json['carrier'] as String,
+        mnc: json['mnc'] as int?,
+        radio: json['radio'] as String?,
+        siteName: json['site_name'] as String?,
+        district: json['district'] as String?,
+        state: json['state'] as String?,
+        distanceM: (json['distance_m'] as num?)?.toDouble(),
+      );
+
+  String get distanceLabel {
+    final distance = distanceM;
+    if (distance == null) return '—';
+    if (distance >= 1000) {
+      return '${(distance / 1000).toStringAsFixed(1)} km';
+    }
+    return '${distance.round()} m';
+  }
+
+  String get networkLabel => switch (radio) {
+        'NR' => '5G',
+        'LTE' => '4G',
+        'UMTS' => '3G',
+        'GSM' => '2G',
+        _ => 'Cellular',
+      };
+}
+
 class TelemetryEntry {
   final int? id;
   final int? mcc;

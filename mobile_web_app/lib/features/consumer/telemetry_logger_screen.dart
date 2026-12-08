@@ -11,6 +11,7 @@ import '../../services/api_service.dart';
 import '../../services/telemetry_service.dart';
 import '../../state/app_state.dart';
 import '../../widgets/carrier_pill.dart';
+import '../../widgets/glass.dart';
 
 class TelemetryLoggerScreen extends StatefulWidget {
   const TelemetryLoggerScreen({super.key});
@@ -92,65 +93,69 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
   @override
   Widget build(BuildContext context) {
     final sample = _sample;
+    final scheme = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
       children: [
-        Text(
-          'My live signal',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
+        Text('My live signal', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'See how good your current connection is, in plain language. '
           'Readings can be logged to help map real coverage across Malaysia.',
+          style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 16),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                if (sample == null)
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('Press "Read my signal" to get a reading.'),
-                  )
-                else ...[
-                  Text(
-                    carrierLabel(sample),
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w700),
+        GlassCard(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              if (sample == null)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    'Press "Read my signal" to get a reading.',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${sample.networkType ?? 'Cellular'} network',
-                    style: Theme.of(context).textTheme.bodySmall,
+                )
+              else ...[
+                Text(
+                  carrierLabel(sample),
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${sample.networkType ?? 'Cellular'} network',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: scheme.onSurfaceVariant,
                   ),
-                  const SizedBox(height: 16),
-                  _bars(context, sample.dbm),
-                  const SizedBox(height: 8),
+                ),
+                const SizedBox(height: 16),
+                _bars(context, sample.dbm),
+                const SizedBox(height: 8),
+                Text(
+                  qualityLabel(sample.dbm),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: qualityColor(sample.dbm),
+                      ),
+                ),
+                if (sample.simulated) ...[
+                  const SizedBox(height: 12),
                   Text(
-                    qualityLabel(sample.dbm),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: qualityColor(sample.dbm),
-                        ),
-                  ),
-                  if (sample.simulated) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      'Simulated reading — live cell info is only available '
-                      'in the Android app.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: const Color(0xFF9FB2C8),
-                          ),
-                      textAlign: TextAlign.center,
+                    'Simulated reading — live cell info is only available '
+                    'in the Android app.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
                     ),
-                  ],
+                    textAlign: TextAlign.center,
+                  ),
                 ],
               ],
-            ),
+            ],
           ),
         ),
         const SizedBox(height: 16),
@@ -214,6 +219,7 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
   }
 
   Widget _recentTile(TelemetryEntry entry) {
+    final scheme = Theme.of(context).colorScheme;
     return Card(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -228,9 +234,9 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
                   Text(
                     '${entry.signalDbm ?? '?'} dBm'
                     '${entry.networkType != null ? ' · ${entry.networkType}' : ''}',
-                    style: const TextStyle(
-                      color: kOnSurface,
-                      fontWeight: FontWeight.w600,
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   Text(
@@ -238,7 +244,10 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
                       if (entry.deviceLabel != null) entry.deviceLabel!,
                       formatMyt(entry.recordedAt),
                     ].join(' · '),
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -260,13 +269,13 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
   }
 
   Color qualityColor(int? dbm) {
-    if (dbm == null) return const Color(0xFF9FB2C8);
+    if (dbm == null) return Theme.of(context).colorScheme.onSurfaceVariant;
     return switch (SignalBars.fromDbm(dbm)) {
       5 => kEmeraldLight,
       4 => kEmeraldLight,
-      3 => Colors.lightGreen.shade400,
+      3 => const Color(0xFF65A30D),
       2 => kAmber,
-      1 => Colors.deepOrange.shade400,
+      1 => const Color(0xFFEA580C),
       _ => kCrimson,
     };
   }
@@ -284,7 +293,10 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
               size: 18 + i * 7.0,
               color: i <= bars
                   ? qualityColor(dbm)
-                  : const Color(0xFF334765),
+                  : Theme.of(context)
+                      .colorScheme
+                      .onSurfaceVariant
+                      .withValues(alpha: 0.35),
             ),
           ),
       ],

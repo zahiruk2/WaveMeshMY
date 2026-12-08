@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app import store
 from app.auth import require_admin
-from app.carriers import CARRIERS
+from app.carriers import CARRIERS, MNC_TO_CARRIER
 
 router = APIRouter(prefix="/api", tags=["towers"])
 
@@ -15,6 +15,28 @@ def get_carriers() -> list[dict]:
 @router.get("/signal-health")
 def get_signal_health() -> list[dict]:
     return store.district_health()
+
+
+@router.get("/towers/nearby")
+def public_nearby_towers(
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+    limit: int = Query(default=3, ge=1, le=20),
+) -> list[dict]:
+    """Consumer-safe nearest towers: distances only, never exact coordinates."""
+    return [
+        {
+            "mcc": t.get("mcc", 502),
+            "carrier": MNC_TO_CARRIER.get(t["mnc"], str(t["mnc"])),
+            "mnc": t["mnc"],
+            "radio": t.get("radio"),
+            "site_name": t.get("site_name"),
+            "district": t.get("district"),
+            "state": t.get("state"),
+            "distance_m": t["distance_m"],
+        }
+        for t in store.nearest_towers(lat, lon, limit=limit)
+    ]
 
 
 @router.get("/admin/towers")

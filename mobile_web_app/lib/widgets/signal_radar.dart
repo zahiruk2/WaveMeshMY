@@ -37,6 +37,7 @@ class _SignalRadarState extends State<SignalRadar>
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return AspectRatio(
       aspectRatio: 1,
       child: LayoutBuilder(
@@ -50,6 +51,11 @@ class _SignalRadarState extends State<SignalRadar>
                 results: widget.results,
                 selected: widget.selectedCarrierIndex,
                 sweep: _sweep,
+                gridColor: scheme.onSurfaceVariant.withValues(alpha: 0.30),
+                crossColor: scheme.onSurfaceVariant.withValues(alpha: 0.18),
+                labelColor: scheme.onSurfaceVariant,
+                carrierLabelColor: scheme.onSurface,
+                labelBackground: scheme.surface.withValues(alpha: 0.9),
               ),
             ),
           );
@@ -96,11 +102,21 @@ class _SignalRadarPainter extends CustomPainter {
   final List<CarrierSignal> results;
   final int? selected;
   final Animation<double> sweep;
+  final Color gridColor;
+  final Color crossColor;
+  final Color labelColor;
+  final Color carrierLabelColor;
+  final Color labelBackground;
 
   _SignalRadarPainter({
     required this.results,
     required this.selected,
     required this.sweep,
+    required this.gridColor,
+    required this.crossColor,
+    required this.labelColor,
+    required this.carrierLabelColor,
+    required this.labelBackground,
   }) : super(repaint: sweep);
 
   @override
@@ -113,7 +129,7 @@ class _SignalRadarPainter extends CustomPainter {
     );
 
     final gridPaint = Paint()
-      ..color = const Color(0xFF22314D)
+      ..color = gridColor
       ..strokeWidth = 1;
     for (var ring = 1; ring <= 3; ring++) {
       final radius = usableRadius * ring / 3;
@@ -125,7 +141,7 @@ class _SignalRadarPainter extends CustomPainter {
       );
     }
     final crossPaint = Paint()
-      ..color = const Color(0xFF1A2A45)
+      ..color = crossColor
       ..strokeWidth = 1;
     canvas.drawLine(
       Offset(center.dx - usableRadius, center.dy),
@@ -226,7 +242,7 @@ class _SignalRadarPainter extends CustomPainter {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
-        style: const TextStyle(fontSize: 9, color: Color(0xFF9FB2C8)),
+        style: TextStyle(fontSize: 9, color: labelColor),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -237,9 +253,9 @@ class _SignalRadarPainter extends CustomPainter {
     final tp = TextPainter(
       text: TextSpan(
         text: carrier,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 10,
-          color: kOnSurface,
+          color: carrierLabelColor,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -253,7 +269,7 @@ class _SignalRadarPainter extends CustomPainter {
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(background, const Radius.circular(4)),
-      Paint()..color = const Color(0xCC0B1626),
+      Paint()..color = labelBackground,
     );
     tp.paint(canvas, offset);
   }

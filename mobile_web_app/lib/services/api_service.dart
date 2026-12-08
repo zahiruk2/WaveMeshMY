@@ -117,6 +117,25 @@ class ApiService {
     ];
   }
 
+  static Future<List<NearbyTower>> nearbyTowers(
+    double lat,
+    double lon, {
+    int limit = 3,
+  }) async {
+    final data = await _get(
+      '/api/towers/nearby',
+      query: {
+        'lat': lat.toString(),
+        'lon': lon.toString(),
+        'limit': limit.toString(),
+      },
+    );
+    return [
+      for (final item in data as List)
+        NearbyTower.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
   static Future<RouteCheckResult> routeCheck(
     List<List<double>> waypoints, {
     int samplesPerLeg = 5,

@@ -5,6 +5,7 @@ import '../../core/theme.dart';
 import '../../core/time.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/signal_tier_badge.dart';
 import '../../widgets/state_flood_banner.dart';
 
@@ -17,59 +18,24 @@ class RouteCheckerScreen extends StatefulWidget {
 
 class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
   PresetRoute _route = presetRoutes.first;
-  late final TextEditingController _waypointsController;
   RouteCheckResult? _result;
   bool _loading = false;
   String? _error;
 
-  @override
-  void initState() {
-    super.initState();
-    _waypointsController = TextEditingController(
-      text: _route.stops
-          .map((stop) => '${stop.lat}, ${stop.lon}')
-          .join('\n'),
-    );
-  }
-
-  @override
-  void dispose() {
-    _waypointsController.dispose();
-    super.dispose();
-  }
-
-  void _applyRoute(PresetRoute route) {
-    setState(() => _route = route);
-    _waypointsController.text = route.stops
-        .map((stop) => '${stop.lat}, ${stop.lon}')
-        .join('\n');
-  }
-
   Future<void> _check() async {
-    final waypoints = <List<double>>[];
-    for (final line in _waypointsController.text.split('\n')) {
-      final parts = line
-          .split(RegExp(r'[,\s]+'))
-          .where((part) => part.isNotEmpty)
-          .toList();
-      if (parts.length != 2) continue;
-      final lat = double.tryParse(parts[0]);
-      final lon = double.tryParse(parts[1]);
-      if (lat != null && lon != null) waypoints.add([lat, lon]);
-    }
-    if (waypoints.length < 2) {
-      setState(() => _error = 'Enter at least two "latitude, longitude" stops.');
-      return;
-    }
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
+      final waypoints = [
+        for (final stop in _route.stops) [stop.lat, stop.lon],
+      ];
       final result = await ApiService.routeCheck(waypoints);
+      if (!mounted) return;
       setState(() => _result = result);
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -77,166 +43,267 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
       children: [
-        Text(
-          'Check a route',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
+        Text('Check a route', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Planning a drive? Spot where signal may drop or flooding may cut '
           'off the road before you leave.',
+          style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
         ),
+        const SizedBox(height: 16),
+        _routeSelector(context),
         const SizedBox(height: 12),
-        DropdownButton<PresetRoute>(
-          isExpanded: true,
-          value: _route,
-          items: [
-            for (final route in presetRoutes)
-              DropdownMenuItem(value: route, child: Text(route.name)),
-          ],
-          onChanged: (route) {
-            if (route != null) _applyRoute(route);
-          },
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _waypointsController,
-          decoration: const InputDecoration(
-            labelText: 'Route stops (latitude, longitude — one per line)',
-            border: OutlineInputBorder(),
+        _checkpointsCard(context),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 52,
+          child: FilledButton.icon(
+            onPressed: _loading ? null : _check,
+            icon: const Icon(Icons.route_rounded),
+            label: const Text('Check this route'),
           ),
-          maxLines: 4,
-          keyboardType: TextInputType.multiline,
         ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _loading ? null : _check,
-          icon: const Icon(Icons.route),
-          label: const Text('Check this route'),
-        ),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: LinearProgressIndicator(minHeight: 3),
+          ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            child: GlassCard(
+              padding: const EdgeInsets.all(14),
+              fill: scheme.error.withValues(alpha: 0.10),
+              border: scheme.error.withValues(alpha: 0.35),
+              child: Text(_error!),
             ),
           ),
         if (_result != null) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           _summaryCard(context, _result!),
           for (final warning in _result!.floodWarnings)
-            FloodBanner(status: warning),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: FloodBanner(status: warning),
+            ),
           for (var i = 0; i < _result!.segments.length; i++)
-            _segmentCard(context, i + 1, _result!.segments[i]),
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: _segmentCard(context, i + 1, _result!.segments[i]),
+            ),
         ],
       ],
     );
   }
 
-  Widget _summaryCard(BuildContext context, RouteCheckResult result) {
-    final ok = !result.hasDeadZone && result.floodWarnings.isEmpty;
-    final color = ok
-        ? kEmeraldLight
-        : (result.hasDeadZone ? kCrimson : kAmber);
-    return Card(
-      color: color.withValues(alpha: 0.10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: color.withValues(alpha: 0.5)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(ok ? Icons.check_circle : Icons.warning_amber_rounded,
-                    color: color),
-                const SizedBox(width: 12),
-                Expanded(
+  Widget _routeSelector(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final route in presetRoutes)
+          GestureDetector(
+            onTap: () => setState(() => _route = route),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              decoration: BoxDecoration(
+                color: _route == route
+                    ? kEmerald.withValues(alpha: 0.16)
+                    : scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: _route == route
+                      ? kEmerald.withValues(alpha: 0.55)
+                      : scheme.outline,
+                ),
+              ),
+              child: Text(
+                route.shortLabel,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: _route == route ? kEmeraldLight : scheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _checkpointsCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'CHECKPOINTS',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (var i = 0; i < _route.stops.length; i++) ...[
+                if (i > 0)
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 14,
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                  ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: i == 0 || i == _route.stops.length - 1
+                        ? kEmerald.withValues(alpha: 0.13)
+                        : scheme.surfaceContainerHighest
+                            .withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: i == 0 || i == _route.stops.length - 1
+                          ? kEmerald.withValues(alpha: 0.4)
+                          : scheme.outline,
+                    ),
+                  ),
                   child: Text(
-                    ok
-                        ? 'Route looks clear — no dead zones or flood warnings '
-                            'on the checked stretches.'
-                        : (result.hasDeadZone
-                            ? 'This route passes through at least one likely '
-                                'dead zone. ${result.floodWarnings.isEmpty ? '' : 'There are also active flood advisories.'}'
-                            : 'Flood advisories are active along this route.'),
+                    _route.stops[i].name,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: i == 0 || i == _route.stops.length - 1
+                          ? kEmeraldLight
+                          : scheme.onSurface,
+                    ),
                   ),
                 ),
               ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _route.name,
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryCard(BuildContext context, RouteCheckResult result) {
+    final ok = !result.hasDeadZone && result.floodWarnings.isEmpty;
+    final color = ok ? kEmeraldLight : (result.hasDeadZone ? kCrimson : kAmber);
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      fill: color.withValues(alpha: 0.10),
+      border: color.withValues(alpha: 0.35),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(ok ? Icons.check_circle : Icons.warning_amber_rounded,
+                  color: color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  ok
+                      ? 'Route looks clear — no dead zones or flood warnings '
+                          'on the checked stretches.'
+                      : (result.hasDeadZone
+                          ? 'This route passes through at least one likely '
+                              'dead zone. '
+                              '${result.floodWarnings.isEmpty ? '' : 'There are also active flood advisories.'}'
+                          : 'Flood advisories are active along this route.'),
+                  style: const TextStyle(fontSize: 13.5),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Checked ${formatMyt(result.checkedAt)}',
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Checked ${formatMyt(result.checkedAt)}',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: const Color(0xFF9FB2C8)),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _segmentCard(BuildContext context, int index, RouteSegment segment) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Stretch $index · weakest spot: '
-                    '${segment.weakestTier == 'Dead Zone' ? 'no signal' : segment.weakestTier.toLowerCase()}',
-                    style: Theme.of(context).textTheme.titleSmall,
+    final scheme = Theme.of(context).colorScheme;
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Stretch $index · weakest spot: '
+                  '${segment.weakestTier == 'Dead Zone' ? 'no signal' : segment.weakestTier.toLowerCase()}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                TierBadge(
-                  tier: segment.weakestTier,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 10,
-              child: Row(
-                children: [
-                  for (final sample in segment.samples)
-                    Expanded(
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 1),
-                        decoration: BoxDecoration(
+              ),
+              TierBadge(tier: segment.weakestTier),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 10,
+            child: Row(
+              children: [
+                for (final sample in segment.samples)
+                  Expanded(
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      decoration: BoxDecoration(
                         color: switch (sample.tier) {
                           'Strong' => kEmeraldLight,
                           'Fair' => kAmber,
                           _ => kCrimson,
                         },
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+                        borderRadius: BorderRadius.circular(3),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Passes through: '
-              '${segment.samples.map((s) => s.district).toSet().join(' → ')}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Passes through: '
+            '${segment.samples.map((s) => s.district).toSet().join(' → ')}',
+            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }

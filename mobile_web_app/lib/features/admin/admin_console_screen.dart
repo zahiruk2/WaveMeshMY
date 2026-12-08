@@ -17,11 +17,45 @@ class AdminConsoleScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
+    final scheme = Theme.of(context).colorScheme;
     return DefaultTabController(
       length: 4,
       child: Scaffold(
         appBar: AppBar(
-          title: Text('WaveMeshMY Console — ${appState.email ?? 'Admin'}'),
+          titleSpacing: 16,
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  'WaveMeshMY Console',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: scheme.secondary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: scheme.secondary.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  appState.email == null ? 'Demo' : 'Admin',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
+                    color: scheme.secondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
           actions: [
             IconButton(
               icon: const Icon(Icons.logout),
@@ -205,12 +239,13 @@ class _TowersTabState extends State<_TowersTab> {
   }
 
   void _showTowerSheet(BuildContext context, TowerRecord tower) {
+    final scheme = Theme.of(context).colorScheme;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: kSlate,
+      backgroundColor: scheme.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) {
         return SingleChildScrollView(
@@ -240,17 +275,13 @@ class _TowersTabState extends State<_TowersTab> {
               Text(
                 'lat ${tower.lat.toStringAsFixed(5)}, '
                 'lon ${tower.lon.toStringAsFixed(5)}',
-                style: const TextStyle(
-                  color: kOnSurface,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 16),
               _sheetSection(sheetContext, 'Antenna'),
               Text(
                 'Height ${tower.heightM ?? 30} m · '
                 'Range ${tower.rangeM ?? '—'} m',
-                style: const TextStyle(color: kOnSurface),
               ),
               const SizedBox(height: 16),
               _sheetSection(
@@ -289,6 +320,7 @@ class _TowersTabState extends State<_TowersTab> {
                           initialLat: tower.lat,
                           initialLon: tower.lon,
                           initialLabel: tower.siteName ?? 'Tower',
+                          standalone: true,
                         ),
                       ),
                     );
@@ -316,6 +348,7 @@ class _TowersTabState extends State<_TowersTab> {
       );
 
   Widget _rangeEstimateCard(TowerRecord tower, double distanceM) {
+    final scheme = Theme.of(context).colorScheme;
     final dbm = estimateRxDbm(
       distanceM,
       tower.radio,
@@ -342,10 +375,7 @@ class _TowersTabState extends State<_TowersTab> {
               distanceM >= 1000
                   ? '${(distanceM / 1000).toStringAsFixed(1)} km'
                   : '${distanceM.round()} m',
-              style: const TextStyle(
-                fontSize: 11,
-                color: Color(0xFF9FB2C8),
-              ),
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 4),
             Text(
@@ -358,7 +388,7 @@ class _TowersTabState extends State<_TowersTab> {
             ),
             Text(
               tier,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF9FB2C8)),
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -488,7 +518,9 @@ class _GaugesTabState extends State<_GaugesTab> {
 
   Color _levelColor(GaugeDetail detail) {
     final level = detail.latestLevelM;
-    if (level == null) return const Color(0xFF9FB2C8);
+    if (level == null) {
+      return Theme.of(context).colorScheme.onSurfaceVariant;
+    }
     if (detail.dangerM != null && level >= detail.dangerM!) {
       return kCrimson;
     }

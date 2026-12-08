@@ -17,6 +17,7 @@ class Hydrograph extends StatelessWidget {
         child: Text('No readings available for this station yet.'),
       );
     }
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -24,14 +25,19 @@ class Hydrograph extends StatelessWidget {
           height: 220,
           width: double.infinity,
           child: CustomPaint(
-            painter: _HydrographPainter(detail: detail),
+            painter: _HydrographPainter(
+              detail: detail,
+              gridColor: scheme.onSurfaceVariant.withValues(alpha: 0.25),
+              dotColor: scheme.onSurface,
+              labelColor: scheme.onSurfaceVariant,
+            ),
           ),
         ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 16,
           children: [
-            _legend('River level', const Color(0xFF38BDF8)),
+            _legend('River level', const Color(0xFF0284C7)),
             if (detail.alertM != null) _legend('Alert', kAmber),
             if (detail.warningM != null)
               _legend('Warning', Colors.orange.shade400),
@@ -59,8 +65,16 @@ class Hydrograph extends StatelessWidget {
 
 class _HydrographPainter extends CustomPainter {
   final GaugeDetail detail;
+  final Color gridColor;
+  final Color dotColor;
+  final Color labelColor;
 
-  _HydrographPainter({required this.detail});
+  _HydrographPainter({
+    required this.detail,
+    required this.gridColor,
+    required this.dotColor,
+    required this.labelColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -111,7 +125,7 @@ class _HydrographPainter extends CustomPainter {
     thresholdLine(detail.dangerM, kCrimson);
 
     final gridPaint = Paint()
-      ..color = const Color(0xFF22314D)
+      ..color = gridColor
       ..strokeWidth = 0.5;
     for (var i = 0; i <= 4; i++) {
       final y = chart.top + chart.height * i / 4;
@@ -119,7 +133,7 @@ class _HydrographPainter extends CustomPainter {
     }
 
     final linePaint = Paint()
-      ..color = const Color(0xFF38BDF8)
+      ..color = const Color(0xFF0284C7)
       ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke;
     final path = Path();
@@ -133,7 +147,7 @@ class _HydrographPainter extends CustomPainter {
     }
     canvas.drawPath(path, linePaint);
 
-    final dotPaint = Paint()..color = kOnSurface;
+    final dotPaint = Paint()..color = dotColor;
     for (var i = 0; i < detail.readings.length; i++) {
       final offset = point(i, detail.readings[i].levelM);
       canvas.drawCircle(offset, 2.5, dotPaint);
@@ -155,7 +169,7 @@ class _HydrographPainter extends CustomPainter {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
-        style: const TextStyle(fontSize: 10, color: Color(0xFF9FB2C8)),
+        style: TextStyle(fontSize: 10, color: labelColor),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -165,5 +179,8 @@ class _HydrographPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _HydrographPainter oldDelegate) =>
-      oldDelegate.detail != detail;
+      oldDelegate.detail != detail ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.dotColor != dotColor ||
+      oldDelegate.labelColor != labelColor;
 }

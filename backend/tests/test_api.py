@@ -40,7 +40,7 @@ def test_signal_check_putrajaya_returns_all_carriers_ranked():
 
 def test_signal_check_across_all_seeded_districts():
     districts = client.get("/api/signal-health").json()
-    assert len(districts) == 10
+    assert len(districts) == 23
     for district in districts:
         response = client.get(
             "/api/signal-check",
@@ -73,6 +73,19 @@ def test_district_health_includes_coordinates_and_carriers():
         "Penang",
         "Kuching",
         "Kota Kinabalu",
+        "Sepang",
+        "Nilai",
+        "Seremban",
+        "Rembau",
+        "Tampin",
+        "Alor Gajah",
+        "Ayer Keroh",
+        "Jasin",
+        "Muar",
+        "Yong Peng",
+        "Kluang",
+        "Kulai",
+        "Pagoh",
     }
     assert set(by_district) == expected
     for district in districts:
@@ -89,7 +102,7 @@ def test_admin_towers_requires_token():
     response = client.get("/api/admin/towers", headers=ADMIN_HEADERS)
     assert response.status_code == 200
     towers = response.json()
-    assert len(towers) >= 55
+    assert len(towers) >= 200
     assert all(t["mcc"] == 502 for t in towers)
     assert all("height_m" in t and "range_m" in t for t in towers)
 
@@ -226,6 +239,50 @@ def test_route_check_returns_segments_and_fresh_check_time():
     assert "has_dead_zone" in body
     checked = _parse(body["checked_at"])
     assert abs((datetime.now(MYT) - checked).total_seconds()) < 60
+
+
+def test_route_check_nse_corridor_has_realistic_coverage():
+    waypoints = [
+        [3.1343, 101.6865],
+        [2.9184, 101.6798],
+        [2.7297, 101.9384],
+        [2.2846, 102.3210],
+        [2.1467, 102.7719],
+        [1.6634, 103.5902],
+        [1.5600, 103.6365],
+    ]
+    response = client.post(
+        "/api/route/check", json={"waypoints": waypoints, "samples_per_leg": 5}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["has_dead_zone"] is False
+    hub_districts = {"Seremban", "Ayer Keroh", "Pagoh", "Kulai", "Putrajaya"}
+    tiers = [s["tier"] for seg in body["segments"] for s in seg["samples"]]
+    assert all(tier in ("Strong", "Fair") for tier in tiers)
+    hub_samples = [
+        s
+        for seg in body["segments"]
+        for s in seg["samples"]
+        if s["district"] in hub_districts
+    ]
+    assert hub_samples
+    assert any(s["tier"] == "Strong" for s in hub_samples)
+
+
+def test_public_nearby_towers_hide_exact_coordinates():
+    response = client.get(
+        "/api/towers/nearby",
+        params={"lat": 2.7297, "lon": 101.9384, "limit": 5},
+    )
+    assert response.status_code == 200
+    towers = response.json()
+    assert 1 <= len(towers) <= 5
+    for tower in towers:
+        assert "lat" not in tower and "lon" not in tower
+        assert tower["mcc"] == 502
+        assert tower["carrier"] in {"Maxis", "CelcomDigi", "U Mobile", "Unifi", "Yes"}
+        assert "distance_m" in tower and "district" in tower
 
 
 def test_jps_ingest_updates_status():
