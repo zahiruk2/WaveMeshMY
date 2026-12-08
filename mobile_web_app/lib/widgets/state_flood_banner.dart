@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme.dart';
+import '../core/time.dart';
 import '../models/models.dart';
 
 class FloodBanner extends StatelessWidget {
@@ -8,10 +10,10 @@ class FloodBanner extends StatelessWidget {
   const FloodBanner({super.key, required this.status});
 
   Color get _color => switch (status.status) {
-        'danger' => Colors.red.shade700,
-        'warning' => Colors.orange.shade800,
-        'watch' => Colors.amber.shade600,
-        _ => Colors.green.shade700,
+        'danger' => kCrimson,
+        'warning' => Colors.orange.shade400,
+        'watch' => kAmber,
+        _ => kEmeraldLight,
       };
 
   IconData get _icon => switch (status.status) {
@@ -49,11 +51,11 @@ class FloodBanner extends StatelessWidget {
                   if (status.updatedAt != null) ...[
                     const SizedBox(height: 4),
                     Text(
-                      'Updated ${status.updatedAt}',
+                      'Updated ${formatMyt(status.updatedAt)}',
                       style: Theme.of(context)
                           .textTheme
                           .bodySmall
-                          ?.copyWith(color: Colors.grey.shade600),
+                          ?.copyWith(color: const Color(0xFF9FB2C8)),
                     ),
                   ],
                 ],

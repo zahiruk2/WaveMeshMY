@@ -148,6 +148,18 @@ class ApiService {
     ];
   }
 
+  static Future<List<TelemetryEntry>> recentTelemetry({int limit = 20}) async {
+    final data = await _get(
+      '/api/telemetry/recent',
+      query: {'limit': limit.toString()},
+    );
+    final entries = (data as Map<String, dynamic>)['entries'] as List;
+    return [
+      for (final item in entries)
+        TelemetryEntry.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
   static Future<List<TowerRecord>> adminTowers() async {
     final data = await _get('/api/admin/towers', admin: true);
     return [

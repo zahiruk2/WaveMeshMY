@@ -1,0 +1,76 @@
+{
+  "telemetry": [
+    {
+      "device_label": "UTM-KTC-FieldKit",
+      "mcc": 502,
+      "mnc": 12,
+      "network_type": "5G NR",
+      "signal_dbm": -78,
+      "lat": 1.5609,
+      "lon": 103.6381,
+      "location_note": "Kolej Tuanku Canselor, UTM Skudai",
+      "simulated": false,
+      "hours_ago": 0.4
+    },
+    {
+      "device_label": "UTM-FKE-FieldKit",
+      "mcc": 502,
+      "mnc": 19,
+      "network_type": "5G NR",
+      "signal_dbm": -85,
+      "lat": 1.5619,
+      "lon": 103.6349,
+      "location_note": "Fakulti Kejuruteraan Elektrik (FKE), UTM Skudai",
+      "simulated": false,
+      "hours_ago": 1.2
+    },
+    {
+      "device_label": "UTM-FKE-FieldKit",
+      "mcc": 502,
+      "mnc": 18,
+      "network_type": "4G LTE",
+      "signal_dbm": -97,
+      "lat": 1.5615,
+      "lon": 103.6353,
+      "location_note": "Fakulti Kejuruteraan Elektrik (FKE), UTM Skudai",
+      "simulated": false,
+      "hours_ago": 2.1
+    },
+    {
+      "device_label": "UTM-KTC-FieldKit",
+      "mcc": 502,
+      "mnc": 153,
+      "network_type": "4G LTE",
+      "signal_dbm": -108,
+      "lat": 1.5602,
+      "lon": 103.6395,
+      "location_note": "Kolej Tuanku Canselor, UTM Skudai",
+      "simulated": false,
+      "hours_ago": 3.3
+    },
+    {
+      "device_label": "PJ6-DriveTest-01",
+      "mcc": 502,
+      "mnc": 12,
+      "network_type": "4G LTE",
+      "signal_dbm": -82,
+      "lat": 2.9306,
+      "lon": 101.6840,
+      "location_note": "Presint 6, Putrajaya",
+      "simulated": false,
+      "hours_ago": 4.5
+    },
+    {
+      "device_label": "PJ6-DriveTest-01",
+      "mcc": 502,
+      "mnc": 152,
+      "network_type": "5G NR",
+      "signal_dbm": -103,
+      "lat": 2.9311,
+      "lon": 101.6855,
+      "location_note": "Presint 6, Putrajaya",
+      "simulated": false,
+      "hours_ago": 5.5
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.carriers import CARRIERS, MNC_TO_CARRIER
@@ -9,10 +9,24 @@ from app.propagation import estimate_rx_dbm, tier_for_dbm
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
+MYT = timezone(timedelta(hours=8), name="MYT")
+
 
 def _load(name: str):
     with open(DATA_DIR / name, encoding="utf-8") as f:
         return json.load(f)
+
+
+def _parse_iso(value: str) -> datetime:
+    return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
+
+def _to_myt_iso(dt: datetime) -> str:
+    return dt.astimezone(MYT).isoformat()
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 _towers: list[dict] = _load("towers_my.json")
@@ -20,13 +34,43 @@ _river: dict = _load("river_gauges.json")
 _gauges: dict[str, dict] = {g["station_code"]: g for g in _river["gauges"]}
 _readings: list[dict] = list(_river["readings"])
 _flood_status: dict[str, dict] = {r["state"]: r for r in _river["flood_status"]}
+
+_latest_seed_time = max(_parse_iso(r["recorded_at"]) for r in _readings)
+_read_delta = _now() - timedelta(minutes=30) - _latest_seed_time
+for _r in _readings:
+    _r["recorded_at"] = _to_myt_iso(_parse_iso(_r["recorded_at"]) + _read_delta)
+for _s in _flood_status.values():
+    _s["updated_at"] = _to_myt_iso(_now())
+
+_telemetry_seed: list[dict] = _load("telemetry_seed.json").get("telemetry", [])
 _telemetry: list[dict] = []
-_lock = threading.Lock()
 _next_id = 1
+for _item in _telemetry_seed:
+    _telemetry.append(
+        {
+            "id": _next_id,
+            "device_label": _item.get("device_label"),
+            "mcc": _item.get("mcc", 502),
+            "mnc": _item["mnc"],
+            "carrier": MNC_TO_CARRIER.get(_item["mnc"]),
+            "network_type": _item.get("network_type"),
+            "signal_dbm": _item["signal_dbm"],
+            "lat": _item.get("lat"),
+            "lon": _item.get("lon"),
+            "simulated": _item.get("simulated", False),
+            "user_email": None,
+            "user_id": None,
+            "recorded_at": _to_myt_iso(
+                _now() - timedelta(hours=float(_item.get("hours_ago", 1.0)))
+            ),
+        }
+    )
+    _next_id += 1
+_lock = threading.Lock()
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return _to_myt_iso(_now())
 
 
 def all_towers() -> list[dict]:
@@ -91,16 +135,22 @@ def district_health() -> list[dict]:
                 "state": t["state"],
                 "tower_count": 0,
                 "carriers": set(),
+                "lats": [],
+                "lons": [],
             },
         )
         entry["tower_count"] += 1
         entry["carriers"].add(MNC_TO_CARRIER.get(t["mnc"], str(t["mnc"])))
+        entry["lats"].append(t["lat"])
+        entry["lons"].append(t["lon"])
     return [
         {
             "district": e["district"],
             "state": e["state"],
             "tower_count": e["tower_count"],
             "carriers": sorted(e["carriers"]),
+            "lat": round(sum(e["lats"]) / len(e["lats"]), 4),
+            "lon": round(sum(e["lons"]) / len(e["lons"]), 4),
         }
         for _, e in sorted(districts.items())
     ]
@@ -188,7 +238,7 @@ def add_reading(station_code: str, level_m: float, recorded_at: datetime | None)
     with _lock:
         reading = {
             "station_code": station_code,
-            "recorded_at": (recorded_at or datetime.now(timezone.utc)).isoformat(),
+            "recorded_at": _to_myt_iso(recorded_at or _now()),
             "level_m": level_m,
         }
         _readings.append(reading)

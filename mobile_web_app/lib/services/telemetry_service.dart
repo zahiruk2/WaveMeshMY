@@ -22,7 +22,7 @@ class CellSample {
   Map<String, dynamic> toPayload() => {
         'mcc': mcc ?? 502,
         'mnc': mnc,
-        'dbm': dbm,
+        'signal_dbm': dbm,
         'network_type': networkType,
         'simulated': simulated,
       };

@@ -4,9 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
+import '../../core/theme.dart';
+import '../../core/time.dart';
+import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../services/telemetry_service.dart';
 import '../../state/app_state.dart';
+import '../../widgets/carrier_pill.dart';
 
 class TelemetryLoggerScreen extends StatefulWidget {
   const TelemetryLoggerScreen({super.key});
@@ -21,11 +25,27 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
   bool _running = false;
   String? _status;
   int _logged = 0;
+  List<TelemetryEntry>? _recent;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRecent();
+  }
 
   @override
   void dispose() {
     _timer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _loadRecent() async {
+    try {
+      final recent = await ApiService.recentTelemetry(limit: 8);
+      if (mounted) setState(() => _recent = recent);
+    } on ApiException {
+      if (mounted) setState(() => _recent = []);
+    }
   }
 
   Future<void> _poll() async {
@@ -63,6 +83,7 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
         _status = ok ? 'Logged to server.' : 'Server rejected the reading.';
         if (ok) _logged += 1;
       });
+      if (ok) await _loadRecent();
     } on ApiException catch (e) {
       setState(() => _status = e.message);
     }
@@ -122,7 +143,7 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
                       'Simulated reading — live cell info is only available '
                       'in the Android app.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Colors.grey.shade600,
+                            color: const Color(0xFF9FB2C8),
                           ),
                       textAlign: TextAlign.center,
                     ),
@@ -165,7 +186,66 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
+        const SizedBox(height: 16),
+        Text(
+          'Recent readings across Malaysia',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 4),
+        if (_recent == null)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+          )
+        else if (_recent!.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'No readings logged yet. Be the first to map real coverage.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          )
+        else
+          for (final entry in _recent!) _recentTile(entry),
       ],
+    );
+  }
+
+  Widget _recentTile(TelemetryEntry entry) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            CarrierPill(carrier: entry.carrierLabel),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${entry.signalDbm ?? '?'} dBm'
+                    '${entry.networkType != null ? ' · ${entry.networkType}' : ''}',
+                    style: const TextStyle(
+                      color: kOnSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    [
+                      if (entry.deviceLabel != null) entry.deviceLabel!,
+                      formatMyt(entry.recordedAt),
+                    ].join(' · '),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -180,13 +260,14 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
   }
 
   Color qualityColor(int? dbm) {
-    if (dbm == null) return Colors.grey;
+    if (dbm == null) return const Color(0xFF9FB2C8);
     return switch (SignalBars.fromDbm(dbm)) {
-      4 => Colors.green.shade700,
-      3 => Colors.lightGreen.shade700,
-      2 => Colors.amber.shade800,
-      1 => Colors.orange.shade800,
-      _ => Colors.red.shade700,
+      5 => kEmeraldLight,
+      4 => kEmeraldLight,
+      3 => Colors.lightGreen.shade400,
+      2 => kAmber,
+      1 => Colors.deepOrange.shade400,
+      _ => kCrimson,
     };
   }
 
@@ -195,13 +276,15 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        for (var i = 1; i <= 4; i++)
+        for (var i = 1; i <= 5; i++)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Icon(
               Icons.signal_cellular_alt,
-              size: 20 + i * 8.0,
-              color: i <= bars ? qualityColor(dbm) : Colors.grey.shade300,
+              size: 18 + i * 7.0,
+              color: i <= bars
+                  ? qualityColor(dbm)
+                  : const Color(0xFF334765),
             ),
           ),
       ],

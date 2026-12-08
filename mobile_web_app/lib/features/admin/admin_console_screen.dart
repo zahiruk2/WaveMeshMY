@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/propagation.dart';
+import '../../core/theme.dart';
+import '../../core/time.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../state/app_state.dart';
+import '../../widgets/carrier_pill.dart';
 import '../../widgets/hydrograph.dart';
+import '../consumer/signal_checker_screen.dart';
 
 class AdminConsoleScreen extends StatelessWidget {
   const AdminConsoleScreen({super.key});
@@ -26,6 +31,8 @@ class AdminConsoleScreen extends StatelessWidget {
           ],
           bottom: const TabBar(
             isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: EdgeInsets.symmetric(horizontal: 12),
             tabs: [
               Tab(text: 'Raw telemetry'),
               Tab(text: 'Tower coordinates'),
@@ -87,9 +94,9 @@ class _TelemetryTabState extends State<_TelemetryTab> {
           }
           final entries = snapshot.data ?? const [];
           if (entries.isEmpty) {
-            return ListView(children: [
+            return ListView(children: const [
               Padding(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(24),
                 child: Text(
                   'No telemetry logged yet. Submit readings from the consumer '
                   'app ("My signal" → Log reading) or POST /api/telemetry.',
@@ -98,6 +105,7 @@ class _TelemetryTabState extends State<_TelemetryTab> {
             ]);
           }
           return ListView.builder(
+            padding: const EdgeInsets.symmetric(vertical: 6),
             itemCount: entries.length,
             itemBuilder: (context, index) {
               final entry = entries[index];
@@ -116,7 +124,7 @@ class _TelemetryTabState extends State<_TelemetryTab> {
                         '(${entry.lat!.toStringAsFixed(5)}, '
                         '${entry.lon!.toStringAsFixed(5)})',
                       if (entry.deviceLabel != null) entry.deviceLabel!,
-                      entry.recordedAt ?? '',
+                      formatMyt(entry.recordedAt),
                     ].join(' · '),
                   ),
                 ),
@@ -169,11 +177,13 @@ class _TowersTabState extends State<_TowersTab> {
           }
           final towers = snapshot.data ?? const [];
           return ListView.builder(
+            padding: const EdgeInsets.symmetric(vertical: 6),
             itemCount: towers.length,
             itemBuilder: (context, index) {
               final tower = towers[index];
               return Card(
                 child: ListTile(
+                  onTap: () => _showTowerSheet(context, tower),
                   title: Text(
                     '${tower.siteName ?? 'Unnamed site'} · '
                     '${tower.carrierLabel} (MNC ${tower.mnc})',
@@ -184,12 +194,174 @@ class _TowersTabState extends State<_TowersTab> {
                     '${tower.lon.toStringAsFixed(5)})'
                     '${tower.rangeM != null ? ' · range ${tower.rangeM} m' : ''}',
                   ),
-                  trailing: Text('MCC ${tower.mcc}'),
+                  trailing: const Icon(Icons.chevron_right),
                 ),
               );
             },
           );
         },
+      ),
+    );
+  }
+
+  void _showTowerSheet(BuildContext context, TowerRecord tower) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: kSlate,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tower.siteName ?? 'Unnamed site',
+                      style: Theme.of(sheetContext).textTheme.titleLarge,
+                    ),
+                  ),
+                  CarrierPill(carrier: tower.carrierLabel),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${tower.radio} · ${tower.district}, ${tower.state} · '
+                'MCC ${tower.mcc} · MNC ${tower.mnc}',
+                style: Theme.of(sheetContext).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              _sheetSection(sheetContext, 'Exact coordinates'),
+              Text(
+                'lat ${tower.lat.toStringAsFixed(5)}, '
+                'lon ${tower.lon.toStringAsFixed(5)}',
+                style: const TextStyle(
+                  color: kOnSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 16),
+              _sheetSection(sheetContext, 'Antenna'),
+              Text(
+                'Height ${tower.heightM ?? 30} m · '
+                'Range ${tower.rangeM ?? '—'} m',
+                style: const TextStyle(color: kOnSurface),
+              ),
+              const SizedBox(height: 16),
+              _sheetSection(
+                sheetContext,
+                'Estimated signal (Okumura-Hata path loss)',
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  for (final distance in const [250.0, 500.0, 1000.0])
+                    Expanded(
+                      child: _rangeEstimateCard(tower, distance),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Estimated received power from a '
+                '${tower.heightM ?? 30} m antenna at '
+                '${(freqByRadio[tower.radio] ?? 1800).toStringAsFixed(0)} MHz.',
+                style: Theme.of(sheetContext).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.pin_drop),
+                  label: Text(
+                    'Jump to ${tower.siteName ?? "tower"} in signal checker',
+                  ),
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SignalCheckerScreen(
+                          initialLat: tower.lat,
+                          initialLon: tower.lon,
+                          initialLabel: tower.siteName ?? 'Tower',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _sheetSection(BuildContext context, String title) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(
+          title.toUpperCase(),
+          style: TextStyle(
+            fontSize: 11,
+            letterSpacing: 1,
+            fontWeight: FontWeight.w700,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+
+  Widget _rangeEstimateCard(TowerRecord tower, double distanceM) {
+    final dbm = estimateRxDbm(
+      distanceM,
+      tower.radio,
+      hbM: (tower.heightM ?? 30).toDouble(),
+    );
+    final tier = tierForDbm(dbm);
+    final color = switch (tier) {
+      'Strong' => kEmeraldLight,
+      'Fair' => kAmber,
+      _ => kCrimson,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withValues(alpha: 0.5)),
+        ),
+        child: Column(
+          children: [
+            Text(
+              distanceM >= 1000
+                  ? '${(distanceM / 1000).toStringAsFixed(1)} km'
+                  : '${distanceM.round()} m',
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFF9FB2C8),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$dbm dBm',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+            Text(
+              tier,
+              style: const TextStyle(fontSize: 11, color: Color(0xFF9FB2C8)),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -316,17 +488,17 @@ class _GaugesTabState extends State<_GaugesTab> {
 
   Color _levelColor(GaugeDetail detail) {
     final level = detail.latestLevelM;
-    if (level == null) return Colors.grey;
+    if (level == null) return const Color(0xFF9FB2C8);
     if (detail.dangerM != null && level >= detail.dangerM!) {
-      return Colors.red.shade700;
+      return kCrimson;
     }
     if (detail.warningM != null && level >= detail.warningM!) {
-      return Colors.orange.shade800;
+      return Colors.orange.shade400;
     }
     if (detail.alertM != null && level >= detail.alertM!) {
-      return Colors.amber.shade800;
+      return kAmber;
     }
-    return Colors.green.shade700;
+    return kEmeraldLight;
   }
 }
 
@@ -346,8 +518,7 @@ class _FailoverTab extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.shield_outlined,
-                        color: Theme.of(context).colorScheme.primary),
+                    const Icon(Icons.shield_outlined, color: kEmeraldLight),
                     const SizedBox(width: 8),
                     Text('Monsoon Failover',
                         style: Theme.of(context).textTheme.titleMedium),
@@ -372,18 +543,11 @@ class _FailoverTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.hub_outlined,
-                        color: Theme.of(context).colorScheme.primary),
-                    const SizedBox(width: 8),
-                    Text('Mesh Routing',
-                        style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(width: 8),
-                    const _V2Badge(),
-                  ],
-                ),
-                const SizedBox(height: 8),
+                const Icon(Icons.hub_outlined, color: kEmeraldLight),
+                const SizedBox(width: 8),
+                Text('Mesh Routing',
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(width: 8),
                 const Text(
                   'Wi-Fi Direct / BLE relay routing for consumer devices in '
                   'dead zones. The live routing table will be surfaced here.',
@@ -415,7 +579,7 @@ class _V2Badge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.secondaryContainer,
+        color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -423,7 +587,7 @@ class _V2Badge extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: Theme.of(context).colorScheme.onSecondaryContainer,
+          color: Theme.of(context).colorScheme.secondary,
         ),
       ),
     );

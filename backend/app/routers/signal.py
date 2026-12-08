@@ -64,6 +64,29 @@ async def _forward_to_supabase(entry: dict) -> None:
         pass
 
 
+@router.get("/telemetry/recent")
+def recent_telemetry(limit: int = Query(default=20, ge=1, le=50)) -> dict:
+    rows = store.list_telemetry(limit=limit)
+    return {
+        "count": len(rows),
+        "entries": [
+            {
+                "id": r["id"],
+                "carrier": r.get("carrier"),
+                "mnc": r.get("mnc"),
+                "network_type": r.get("network_type"),
+                "signal_dbm": r.get("signal_dbm"),
+                "lat": r.get("lat"),
+                "lon": r.get("lon"),
+                "device_label": r.get("device_label"),
+                "simulated": r.get("simulated", False),
+                "recorded_at": r.get("recorded_at"),
+            }
+            for r in rows
+        ],
+    }
+
+
 @router.get("/admin/telemetry")
 def admin_telemetry(
     limit: int = Query(default=100, ge=1, le=1000),

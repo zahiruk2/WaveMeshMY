@@ -74,12 +74,16 @@ class DistrictHealth {
   final String state;
   final int towerCount;
   final List<String> carriers;
+  final double? lat;
+  final double? lon;
 
   const DistrictHealth({
     required this.district,
     required this.state,
     required this.towerCount,
     required this.carriers,
+    this.lat,
+    this.lon,
   });
 
   factory DistrictHealth.fromJson(Map<String, dynamic> json) => DistrictHealth(
@@ -89,6 +93,8 @@ class DistrictHealth {
         carriers: [
           for (final c in (json['carriers'] as List? ?? [])) c.toString(),
         ],
+        lat: (json['lat'] as num?)?.toDouble(),
+        lon: (json['lon'] as num?)?.toDouble(),
       );
 }
 
@@ -147,6 +153,7 @@ class TowerRecord {
   final String state;
   final String? siteName;
   final int? rangeM;
+  final int? heightM;
   final double? distanceM;
 
   const TowerRecord({
@@ -159,6 +166,7 @@ class TowerRecord {
     required this.state,
     this.siteName,
     this.rangeM,
+    this.heightM,
     this.distanceM,
   });
 
@@ -172,6 +180,7 @@ class TowerRecord {
         state: json['state'] as String? ?? 'Unknown',
         siteName: json['site_name'] as String?,
         rangeM: json['range_m'] as int?,
+        heightM: (json['height_m'] as num?)?.toInt(),
         distanceM: (json['distance_m'] as num?)?.toDouble(),
       );
 

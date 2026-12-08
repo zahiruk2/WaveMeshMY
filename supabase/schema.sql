@@ -28,6 +28,7 @@ create table public.towers (
   state text not null,
   site_name text,
   range_m integer,
+  height_m integer default 30,
   created_at timestamptz not null default now(),
   unique (mnc, radio, lat, lon)
 );

@@ -12,19 +12,25 @@ class ConsumerHomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
+    final isDemo = appState.email == null;
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: Text('WaveMeshMY — ${appState.email ?? 'Consumer'}'),
+          title: Text(
+            'WaveMeshMY — ${appState.email ?? 'Consumer demo'}',
+          ),
           actions: [
             IconButton(
               icon: const Icon(Icons.logout),
-              tooltip: 'Sign out',
+              tooltip: isDemo ? 'Exit demo' : 'Sign out',
               onPressed: () => context.read<AppState>().signOut(),
             ),
           ],
           bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: EdgeInsets.symmetric(horizontal: 12),
             tabs: [
               Tab(text: 'Check a place'),
               Tab(text: 'My signal'),

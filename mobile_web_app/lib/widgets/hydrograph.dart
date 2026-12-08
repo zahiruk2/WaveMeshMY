@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme.dart';
+import '../core/time.dart';
 import '../models/models.dart';
 
 class Hydrograph extends StatelessWidget {
@@ -29,11 +31,11 @@ class Hydrograph extends StatelessWidget {
         Wrap(
           spacing: 16,
           children: [
-            _legend('River level', Colors.blue.shade700),
-            if (detail.alertM != null) _legend('Alert', Colors.amber.shade700),
+            _legend('River level', const Color(0xFF38BDF8)),
+            if (detail.alertM != null) _legend('Alert', kAmber),
             if (detail.warningM != null)
-              _legend('Warning', Colors.orange.shade800),
-            if (detail.dangerM != null) _legend('Danger', Colors.red.shade700),
+              _legend('Warning', Colors.orange.shade400),
+            if (detail.dangerM != null) _legend('Danger', kCrimson),
           ],
         ),
       ],
@@ -46,7 +48,10 @@ class Hydrograph extends StatelessWidget {
       children: [
         Container(width: 12, height: 3, color: color),
         const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 12)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12),
+        ),
       ],
     );
   }
@@ -101,12 +106,12 @@ class _HydrographPainter extends CustomPainter {
       canvas.drawLine(Offset(chart.left, y), Offset(chart.right, y), paint);
     }
 
-    thresholdLine(detail.alertM, Colors.amber.shade700);
-    thresholdLine(detail.warningM, Colors.orange.shade800);
-    thresholdLine(detail.dangerM, Colors.red.shade700);
+    thresholdLine(detail.alertM, kAmber);
+    thresholdLine(detail.warningM, Colors.orange.shade400);
+    thresholdLine(detail.dangerM, kCrimson);
 
     final gridPaint = Paint()
-      ..color = Colors.grey.shade300
+      ..color = const Color(0xFF22314D)
       ..strokeWidth = 0.5;
     for (var i = 0; i <= 4; i++) {
       final y = chart.top + chart.height * i / 4;
@@ -114,7 +119,7 @@ class _HydrographPainter extends CustomPainter {
     }
 
     final linePaint = Paint()
-      ..color = Colors.blue.shade700
+      ..color = const Color(0xFF38BDF8)
       ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke;
     final path = Path();
@@ -128,14 +133,14 @@ class _HydrographPainter extends CustomPainter {
     }
     canvas.drawPath(path, linePaint);
 
-    final dotPaint = Paint()..color = Colors.blue.shade900;
+    final dotPaint = Paint()..color = kOnSurface;
     for (var i = 0; i < detail.readings.length; i++) {
       final offset = point(i, detail.readings[i].levelM);
       canvas.drawCircle(offset, 2.5, dotPaint);
     }
 
-    final first = detail.readings.first.recordedAt;
-    final last = detail.readings.last.recordedAt;
+    final first = formatMytShort(detail.readings.first.recordedAt);
+    final last = formatMytShort(detail.readings.last.recordedAt);
     _label(canvas, first, Offset(chart.left, chart.bottom + 16));
     _label(
       canvas,
@@ -149,8 +154,8 @@ class _HydrographPainter extends CustomPainter {
       {bool alignRight = false}) {
     final tp = TextPainter(
       text: TextSpan(
-        text: text.length >= 16 ? text.substring(0, 16) : text,
-        style: TextStyle(fontSize: 10, color: Colors.grey.shade700),
+        text: text,
+        style: const TextStyle(fontSize: 10, color: Color(0xFF9FB2C8)),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme.dart';
+
 class TierBadge extends StatelessWidget {
   final String tier;
 
   const TierBadge({super.key, required this.tier});
 
   Color get _color => switch (tier) {
-        'Strong' => Colors.green.shade700,
-        'Fair' => Colors.amber.shade800,
-        _ => Colors.red.shade700,
+        'Strong' => kEmeraldLight,
+        'Fair' => kAmber,
+        _ => kCrimson,
       };
 
   @override
@@ -16,13 +18,14 @@ class TierBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: _color,
+        color: _color.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _color.withValues(alpha: 0.6)),
       ),
       child: Text(
         tier.toUpperCase(),
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: _color,
           fontSize: 11,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.5,

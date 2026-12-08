@@ -92,4 +92,10 @@ class AppState extends ChangeNotifier {
     role = AppRole.guest;
     notifyListeners();
   }
+
+  void enterDemoConsumer() {
+    email = null;
+    role = AppRole.consumer;
+    notifyListeners();
+  }
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants.dart';
+import '../../core/theme.dart';
+import '../../core/time.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../widgets/signal_tier_badge.dart';
@@ -138,35 +140,45 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
 
   Widget _summaryCard(BuildContext context, RouteCheckResult result) {
     final ok = !result.hasDeadZone && result.floodWarnings.isEmpty;
+    final color = ok
+        ? kEmeraldLight
+        : (result.hasDeadZone ? kCrimson : kAmber);
     return Card(
-      color: ok
-          ? Colors.green.shade50
-          : (result.hasDeadZone
-              ? Colors.red.shade50
-              : Colors.orange.shade50),
+      color: color.withValues(alpha: 0.10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: color.withValues(alpha: 0.5)),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              ok ? Icons.check_circle : Icons.warning_amber_rounded,
-              color: ok
-                  ? Colors.green.shade700
-                  : (result.hasDeadZone
-                      ? Colors.red.shade700
-                      : Colors.orange.shade800),
+            Row(
+              children: [
+                Icon(ok ? Icons.check_circle : Icons.warning_amber_rounded,
+                    color: color),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    ok
+                        ? 'Route looks clear — no dead zones or flood warnings '
+                            'on the checked stretches.'
+                        : (result.hasDeadZone
+                            ? 'This route passes through at least one likely '
+                                'dead zone. ${result.floodWarnings.isEmpty ? '' : 'There are also active flood advisories.'}'
+                            : 'Flood advisories are active along this route.'),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                ok
-                    ? 'Route looks clear — no dead zones or flood warnings on '
-                        'the checked stretches.'
-                    : (result.hasDeadZone
-                        ? 'This route passes through at least one likely dead '
-                            'zone. ${result.floodWarnings.isEmpty ? '' : 'There are also active flood advisories.'}'
-                        : 'Flood advisories are active along this route.'),
-              ),
+            const SizedBox(height: 8),
+            Text(
+              'Checked ${formatMyt(result.checkedAt)}',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: const Color(0xFF9FB2C8)),
             ),
           ],
         ),
@@ -205,11 +217,11 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
                       child: Container(
                         margin: const EdgeInsets.symmetric(horizontal: 1),
                         decoration: BoxDecoration(
-                          color: switch (sample.tier) {
-                            'Strong' => Colors.green.shade600,
-                            'Fair' => Colors.amber.shade600,
-                            _ => Colors.red.shade600,
-                          },
+                        color: switch (sample.tier) {
+                          'Strong' => kEmeraldLight,
+                          'Fair' => kAmber,
+                          _ => kCrimson,
+                        },
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),

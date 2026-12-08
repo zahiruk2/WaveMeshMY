@@ -1,12 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants.dart';
+import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../widgets/carrier_pill.dart';
+import '../../widgets/signal_radar.dart';
 import '../../widgets/signal_tier_badge.dart';
 
 class SignalCheckerScreen extends StatefulWidget {
-  const SignalCheckerScreen({super.key});
+  final double? initialLat;
+  final double? initialLon;
+  final String? initialLabel;
+
+  const SignalCheckerScreen({
+    super.key,
+    this.initialLat,
+    this.initialLon,
+    this.initialLabel,
+  });
 
   @override
   State<SignalCheckerScreen> createState() => _SignalCheckerScreenState();
@@ -17,13 +29,23 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
   final _lonController = TextEditingController();
   String? _presetName;
   List<CarrierSignal>? _results;
+  int? _selectedCarrier;
   bool _loading = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _applyPreset(presetLocations.first);
+    final initialLat = widget.initialLat;
+    final initialLon = widget.initialLon;
+    if (initialLat != null && initialLon != null) {
+      _presetName = widget.initialLabel;
+      _latController.text = initialLat.toString();
+      _lonController.text = initialLon.toString();
+      _check();
+    } else {
+      _applyPreset(presetLocations.first);
+    }
   }
 
   @override
@@ -52,7 +74,10 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
     });
     try {
       final results = await ApiService.signalCheck(lat, lon);
-      setState(() => _results = results);
+      setState(() {
+        _results = results;
+        _selectedCarrier = 0;
+      });
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } finally {
@@ -63,7 +88,7 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
         Text(
           'Check signal at a location',
@@ -77,6 +102,7 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
+          runSpacing: 4,
           children: [
             for (final preset in presetLocations)
               ChoiceChip(
@@ -92,10 +118,7 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
             Expanded(
               child: TextField(
                 controller: _latController,
-                decoration: const InputDecoration(
-                  labelText: 'Latitude',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(labelText: 'Latitude'),
                 keyboardType: const TextInputType.numberWithOptions(
                   signed: true,
                   decimal: true,
@@ -106,10 +129,7 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
             Expanded(
               child: TextField(
                 controller: _lonController,
-                decoration: const InputDecoration(
-                  labelText: 'Longitude',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(labelText: 'Longitude'),
                 keyboardType: const TextInputType.numberWithOptions(
                   signed: true,
                   decimal: true,
@@ -124,7 +144,10 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
           icon: const Icon(Icons.pin_drop),
           label: const Text('Check signal here'),
         ),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const Padding(
+          padding: EdgeInsets.only(top: 8),
+          child: LinearProgressIndicator(),
+        ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -135,14 +158,23 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
           ),
         if (_results != null && _results!.isNotEmpty) ...[
           const SizedBox(height: 16),
-          Text(
-            'Best in this area: ${_results!.first.carrier}',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: Colors.green.shade700,
-                  fontWeight: FontWeight.w700,
-                ),
+          _resultsSummary(context),
+          const SizedBox(height: 16),
+          SignalRadar(
+            results: _results!,
+            selectedCarrierIndex: _selectedCarrier,
+            onCarrierTap: (index) => setState(() => _selectedCarrier = index),
           ),
           const SizedBox(height: 8),
+          Center(
+            child: Text(
+              'Radar shows each carrier\'s distance to its nearest tower. '
+              'Tap a blip to highlight that carrier.',
+              style: Theme.of(context).textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(height: 12),
           for (var i = 0; i < _results!.length; i++)
             _resultTile(context, i + 1, _results![i]),
           const SizedBox(height: 8),
@@ -157,17 +189,113 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
     );
   }
 
-  Widget _resultTile(BuildContext context, int rank, CarrierSignal result) {
-    return Card(
-      child: ListTile(
-        leading: CircleAvatar(child: Text('$rank')),
-        title: Text(result.carrier),
-        subtitle: Text(
-          'About ${result.distanceLabel} from the nearest ${result.carrier} '
-          'tower (${result.servingDistrict ?? 'unknown area'})',
-        ),
-        trailing: TierBadge(tier: result.tier),
+  Widget _resultsSummary(BuildContext context) {
+    final best = _results!.first;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: kEmerald.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: kEmerald.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.emoji_events, color: kEmeraldLight),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Best in this area: ${best.carrier} '
+              '(${best.estimatedRxDbm} dBm estimated)',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: kEmeraldLight,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ),
+        ],
       ),
     );
+  }
+
+  Widget _resultTile(BuildContext context, int rank, CarrierSignal result) {
+    final selected = _selectedCarrier == rank - 1;
+    final bars = SignalBars.fromDbm(result.estimatedRxDbm);
+    return Card(
+      color: selected ? kSlateLight : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: selected
+            ? BorderSide(color: carrierColor(result.carrier))
+            : BorderSide.none,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 13,
+                  backgroundColor: carrierColor(result.carrier).withValues(alpha: 0.2),
+                  child: Text(
+                    '$rank',
+                    style: TextStyle(
+                      color: carrierColor(result.carrier),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                CarrierPill(carrier: result.carrier),
+                const Spacer(),
+                Text(
+                  '${result.estimatedRxDbm} dBm',
+                  style: const TextStyle(
+                    color: kOnSurface,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TierBadge(tier: result.tier),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (var i = 1; i <= 5; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: Icon(
+                      Icons.signal_cellular_alt,
+                      size: 16 + i * 3.0,
+                      color: i <= bars
+                          ? _barsColor(result.tier)
+                          : const Color(0xFF334765),
+                    ),
+                  ),
+                const SizedBox(width: 10),
+                Text(
+                  '${SignalBars.labelFor(bars)} · '
+                  '${result.distanceLabel} to nearest tower'
+                  '${result.radio != null ? ' (${result.radio})' : ''}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Color _barsColor(String tier) {
+    return switch (tier) {
+      'Strong' => kEmeraldLight,
+      'Fair' => kAmber,
+      _ => kCrimson,
+    };
   }
 }
