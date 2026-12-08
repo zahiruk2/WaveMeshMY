@@ -37,6 +37,22 @@ void main() {
       expect(tall, greaterThan(short));
     });
 
+    test('realistic macro EIRP produces -65 to -95 dBm near-tower readings',
+        () {
+      final near = estimateRxDbm(250, 'LTE');
+      final far = estimateRxDbm(1000, 'LTE');
+      expect(near, inExclusiveRange(-85, -65));
+      expect(far, inExclusiveRange(-95, -85));
+    });
+
+    test('distance is converted meters to kilometers before path loss', () {
+      final at250m = estimateRxDbm(250, 'LTE');
+      final at1km = estimateRxDbm(1000, 'LTE');
+      expect(at250m, greaterThan(-100));
+      expect(at1km, greaterThan(-100));
+      expect(at1km, lessThan(at250m));
+    });
+
     test('tier thresholds match backend (-85 strong, -105 fair)', () {
       expect(tierForDbm(-85), 'Strong');
       expect(tierForDbm(-105), 'Fair');

@@ -8,6 +8,7 @@ import '../../state/location_state.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/local_area_summary.dart';
 import '../../widgets/location_pill.dart';
+import '../../widgets/whats_new.dart';
 import '../auth/login_screen.dart';
 import '../consumer/signal_checker_screen.dart';
 
@@ -25,6 +26,7 @@ class _PublicOverviewScreenState extends State<PublicOverviewScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text('WaveMeshMY', style: Theme.of(context).textTheme.titleLarge),
+        actions: const [WhatsNewBadge()],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),

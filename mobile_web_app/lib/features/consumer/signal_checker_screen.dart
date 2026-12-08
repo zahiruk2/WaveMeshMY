@@ -12,6 +12,7 @@ import '../../widgets/local_area_summary.dart';
 import '../../widgets/location_pill.dart';
 import '../../widgets/signal_radar.dart';
 import '../../widgets/signal_tier_badge.dart';
+import '../../widgets/source_pill.dart';
 
 class SignalCheckerScreen extends StatefulWidget {
   final double? initialLat;
@@ -428,6 +429,8 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
             'to authorized personnel.',
             style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
           ),
+          const SizedBox(height: 8),
+          const SourcePill(source: 'Field Kit / OpenCelliD MCC 502'),
         ],
       ),
     );

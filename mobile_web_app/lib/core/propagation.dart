@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+double _log10(num x) => math.log(x) / math.ln10;
+
 const freqByRadio = <String, double>{
   'GSM': 900,
   'UMTS': 2100,
@@ -22,20 +24,20 @@ double pathLossDb(
 }) {
   final dKm = math.max(distanceM, 1.0) / 1000.0;
   final f = freqMhz;
-  final aHm = (1.1 * math.log(f) - 0.7) * hmM - (1.56 * math.log(f) - 0.8);
-  final slope = 44.9 - 6.55 * math.log(hbM);
+  final aHm = (1.1 * _log10(f) - 0.7) * hmM - (1.56 * _log10(f) - 0.8);
+  final slope = 44.9 - 6.55 * _log10(hbM);
   if (f <= 1500) {
     return 69.55 +
-        26.16 * math.log(f) -
-        13.82 * math.log(hbM) -
+        26.16 * _log10(f) -
+        13.82 * _log10(hbM) -
         aHm +
-        slope * math.log(dKm);
+        slope * _log10(dKm);
   }
   return 46.3 +
-      33.9 * math.log(f) -
-      13.82 * math.log(hbM) -
+      33.9 * _log10(f) -
+      13.82 * _log10(hbM) -
       aHm +
-      slope * math.log(dKm);
+      slope * _log10(dKm);
 }
 
 int estimateRxDbm(

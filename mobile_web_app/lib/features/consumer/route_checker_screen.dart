@@ -8,6 +8,7 @@ import '../../services/api_service.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/signal_tier_badge.dart';
 import '../../widgets/state_flood_banner.dart';
+import '../../widgets/status_card.dart';
 
 class RouteCheckerScreen extends StatefulWidget {
   const RouteCheckerScreen({super.key});
@@ -212,18 +213,36 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
 
   Widget _summaryCard(BuildContext context, RouteCheckResult result) {
     final ok = !result.hasDeadZone && result.floodWarnings.isEmpty;
-    final color = ok ? kEmeraldLight : (result.hasDeadZone ? kCrimson : kAmber);
-    return GlassCard(
+    final light = Theme.of(context).brightness == Brightness.light;
+    final ink = ok
+        ? kEmeraldInk
+        : (result.hasDeadZone ? kCrimsonInk : kAmberInk);
+    final pillBg = ok
+        ? kPillEmerald
+        : (result.hasDeadZone ? kPillCrimson : kPillAmber);
+    return StatusGlassCard(
+      accent: ink,
       padding: const EdgeInsets.all(16),
-      fill: color.withValues(alpha: 0.10),
-      border: color.withValues(alpha: 0.35),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(ok ? Icons.check_circle : Icons.warning_amber_rounded,
-                  color: color),
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: pillBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  ok ? Icons.check_circle : Icons.warning_amber_rounded,
+                  size: 19,
+                  color: ink,
+                ),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -235,8 +254,20 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
                               'dead zone. '
                               '${result.floodWarnings.isEmpty ? '' : 'There are also active flood advisories.'}'
                           : 'Flood advisories are active along this route.'),
-                  style: const TextStyle(fontSize: 13.5),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: light ? kSlateTitle : const Color(0xFFE6EDF3),
+                  ),
                 ),
+              ),
+              const SizedBox(width: 8),
+              StatusPill(
+                label: ok
+                    ? 'Clear'
+                    : (result.hasDeadZone ? 'Dead zone' : 'Flood risk'),
+                ink: ink,
+                background: pillBg,
               ),
             ],
           ),
@@ -245,7 +276,7 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
             'Checked ${formatMyt(result.checkedAt)}',
             style: TextStyle(
               fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: light ? kSlateTimestamp : const Color(0xFF9FB2C8),
             ),
           ),
         ],

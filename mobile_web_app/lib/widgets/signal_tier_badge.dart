@@ -7,10 +7,16 @@ class TierBadge extends StatelessWidget {
 
   const TierBadge({super.key, required this.tier});
 
-  Color get _color => switch (tier) {
-        'Strong' => kEmeraldLight,
-        'Fair' => kAmber,
-        _ => kCrimson,
+  Color get _ink => switch (tier) {
+        'Strong' => kEmeraldInk,
+        'Fair' => kAmberInk,
+        _ => kCrimsonInk,
+      };
+
+  Color get _background => switch (tier) {
+        'Strong' => kPillEmerald,
+        'Fair' => kPillAmber,
+        _ => kPillCrimson,
       };
 
   @override
@@ -18,14 +24,13 @@ class TierBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: _color.withValues(alpha: 0.16),
+        color: _background,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _color.withValues(alpha: 0.6)),
       ),
       child: Text(
         tier.toUpperCase(),
         style: TextStyle(
-          color: _color,
+          color: _ink,
           fontSize: 11,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.5,

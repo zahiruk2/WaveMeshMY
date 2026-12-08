@@ -7,6 +7,17 @@ const kCrimson = Color(0xFFDC2626);
 
 const kGlassRadius = 24.0;
 
+const kSlateTitle = Color(0xFF0F172A);
+const kSlateTimestamp = Color(0xFF475569);
+
+const kEmeraldInk = Color(0xFF047857);
+const kAmberInk = Color(0xFFB45309);
+const kCrimsonInk = Color(0xFFB91C1C);
+
+const kPillEmerald = Color(0xFFD1FAE5);
+const kPillAmber = Color(0xFFFEF3C7);
+const kPillCrimson = Color(0xFFFEE2E2);
+
 ThemeData buildTheme([Brightness brightness = Brightness.light]) {
   final light = brightness == Brightness.light;
   final scheme = ColorScheme(

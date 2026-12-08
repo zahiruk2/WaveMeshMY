@@ -9,6 +9,7 @@ import '../../services/api_service.dart';
 import '../../state/app_state.dart';
 import '../../widgets/carrier_pill.dart';
 import '../../widgets/hydrograph.dart';
+import '../../widgets/source_pill.dart';
 import '../consumer/signal_checker_screen.dart';
 
 class AdminConsoleScreen extends StatelessWidget {
@@ -270,6 +271,8 @@ class _TowersTabState extends State<_TowersTab> {
                 'MCC ${tower.mcc} · MNC ${tower.mnc}',
                 style: Theme.of(sheetContext).textTheme.bodySmall,
               ),
+              const SizedBox(height: 10),
+              const SourcePill(source: 'Field Kit / OpenCelliD MCC 502'),
               const SizedBox(height: 16),
               _sheetSection(sheetContext, 'Exact coordinates'),
               Text(
@@ -464,7 +467,12 @@ class _GaugesTabState extends State<_GaugesTab> {
               for (final gauge in gauges)
                 DropdownMenuItem(
                   value: gauge.stationCode,
-                  child: Text('${gauge.label} — ${gauge.district}, ${gauge.state}'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      '${gauge.label} — ${gauge.district}, ${gauge.state}',
+                    ),
+                  ),
                 ),
             ],
             onChanged: (code) {

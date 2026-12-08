@@ -3,18 +3,26 @@ import 'package:flutter/material.dart';
 import '../core/theme.dart';
 import '../core/time.dart';
 import '../models/models.dart';
-import 'glass.dart';
+import 'source_pill.dart';
+import 'status_card.dart';
 
 class FloodBanner extends StatelessWidget {
   final FloodStatus status;
 
   const FloodBanner({super.key, required this.status});
 
-  Color get _color => switch (status.status) {
-        'danger' => kCrimson,
-        'warning' => const Color(0xFFD97706),
-        'watch' => kAmber,
-        _ => kEmeraldLight,
+  Color get _ink => switch (status.status) {
+        'danger' => kCrimsonInk,
+        'warning' => kAmberInk,
+        'watch' => kAmberInk,
+        _ => kEmeraldInk,
+      };
+
+  Color get _pillBg => switch (status.status) {
+        'danger' => kPillCrimson,
+        'warning' => kPillAmber,
+        'watch' => kPillAmber,
+        _ => kPillEmerald,
       };
 
   IconData get _icon => switch (status.status) {
@@ -26,36 +34,56 @@ class FloodBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return GlassCard(
-      padding: const EdgeInsets.all(14),
-      fill: _color.withValues(alpha: 0.10),
-      border: _color.withValues(alpha: 0.35),
+    final light = Theme.of(context).brightness == Brightness.light;
+    final titleColor = light ? kSlateTitle : Colors.white;
+    final bodyColor = light ? kSlateTitle : const Color(0xFFE6EDF3);
+    final timestampColor = light ? kSlateTimestamp : const Color(0xFF9FB2C8);
+    return StatusGlassCard(
+      accent: _ink,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(_icon, color: _color),
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: _pillBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(_icon, size: 19, color: _ink),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '${status.state} — ${status.statusLabel}',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: _color,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${status.state} — ${status.statusLabel}',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: titleColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    StatusPill(
+                      label: status.statusLabel,
+                      ink: _ink,
+                      background: _pillBg,
+                    ),
+                  ],
                 ),
                 if (status.message != null) ...[
                   const SizedBox(height: 4),
                   Text(
                     status.message!,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: scheme.onSurface,
-                    ),
+                    style: TextStyle(fontSize: 12.5, color: bodyColor),
                   ),
                 ],
                 if (status.updatedAt != null) ...[
@@ -64,10 +92,12 @@ class FloodBanner extends StatelessWidget {
                     'Updated ${formatMyt(status.updatedAt)}',
                     style: TextStyle(
                       fontSize: 12,
-                      color: scheme.onSurfaceVariant,
+                      color: timestampColor,
                     ),
                   ),
                 ],
+                const SizedBox(height: 6),
+                const SourcePill(source: 'JPS Calibration Seed'),
               ],
             ),
           ),
