@@ -1,0 +1,11 @@
+{
+    "name": "WaveMeshMY",
+    "short_name": "WaveMeshMY",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#0175C2",
+    "theme_color": "#0277BD",
+    "description": "Mobile signal and flood awareness for Malaysia.",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false
+}
