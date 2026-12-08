@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../state/jps_sync_state.dart';
 import '../state/location_state.dart';
 import 'glass.dart';
 import 'state_flood_banner.dart';
@@ -24,6 +25,7 @@ class _LocalAreaSummaryState extends State<LocalAreaSummary> {
   List<DistrictHealth>? _health;
   String? _error;
   LocationState? _locationState;
+  JpsSyncState? _jpsState;
 
   @override
   void initState() {
@@ -40,16 +42,33 @@ class _LocalAreaSummaryState extends State<LocalAreaSummary> {
       _locationState = location;
       location.addListener(_onLocationChanged);
     }
+    final jps = context.read<JpsSyncState>();
+    if (_jpsState != jps) {
+      _jpsState?.removeListener(_onJpsSynced);
+      _jpsState = jps;
+      jps.addListener(_onJpsSynced);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) jps.ensureSynced();
+      });
+    }
   }
 
   @override
   void dispose() {
     _locationState?.removeListener(_onLocationChanged);
+    _jpsState?.removeListener(_onJpsSynced);
     super.dispose();
   }
 
   void _onLocationChanged() {
     if (mounted) _load();
+  }
+
+  void _onJpsSynced() {
+    final jps = _jpsState;
+    if (mounted && jps != null && !jps.syncing) {
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -72,6 +91,7 @@ class _LocalAreaSummaryState extends State<LocalAreaSummary> {
   @override
   Widget build(BuildContext context) {
     final location = context.watch<LocationState>();
+    final jps = context.watch<JpsSyncState>();
     final localFlood = _flood
         ?.where((f) => f.state == location.current.state)
         .toList();
@@ -94,7 +114,7 @@ class _LocalAreaSummaryState extends State<LocalAreaSummary> {
             ),
           )
         else if (localFlood != null && localFlood.isNotEmpty)
-          FloodBanner(status: localFlood.first)
+          FloodBanner(status: localFlood.first, dataSource: jps.dataSource)
         else if (_flood != null && location.current.state.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 4),

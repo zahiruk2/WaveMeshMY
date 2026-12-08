@@ -8,8 +8,9 @@ import 'status_card.dart';
 
 class FloodBanner extends StatelessWidget {
   final FloodStatus status;
+  final String? dataSource;
 
-  const FloodBanner({super.key, required this.status});
+  const FloodBanner({super.key, required this.status, this.dataSource});
 
   Color get _ink => switch (status.status) {
         'danger' => kCrimsonInk,
@@ -105,7 +106,7 @@ class FloodBanner extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 6),
-                const SourcePill(source: 'JPS Calibration Seed'),
+                SourcePill.jps(dataSource: dataSource),
               ],
             ),
           ),

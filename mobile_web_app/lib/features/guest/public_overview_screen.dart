@@ -6,6 +6,7 @@ import '../../models/models.dart';
 import '../../state/app_state.dart';
 import '../../state/location_state.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/jps_refresh_button.dart';
 import '../../widgets/local_area_summary.dart';
 import '../../widgets/location_pill.dart';
 import '../../widgets/whats_new.dart';
@@ -54,7 +55,13 @@ class _PublicOverviewScreenState extends State<PublicOverviewScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          const LocationPill(),
+          const Row(
+            children: [
+              Flexible(child: LocationPill()),
+              SizedBox(width: 8),
+              JpsRefreshButton(),
+            ],
+          ),
           const SizedBox(height: 12),
           LocalAreaSummary(
             onDistrictTap: _openDistrictChecker,

@@ -8,6 +8,7 @@ import '../../services/api_service.dart';
 import '../../state/location_state.dart';
 import '../../widgets/carrier_pill.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/jps_refresh_button.dart';
 import '../../widgets/local_area_summary.dart';
 import '../../widgets/location_pill.dart';
 import '../../widgets/signal_radar.dart';
@@ -169,7 +170,13 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
-        const LocationPill(),
+        const Row(
+          children: [
+            Flexible(child: LocationPill()),
+            SizedBox(width: 8),
+            JpsRefreshButton(),
+          ],
+        ),
         if (context.watch<LocationState>().notice case final notice?)
           Padding(
             padding: const EdgeInsets.only(top: 6, left: 4),

@@ -299,6 +299,68 @@ class GaugeReading {
       );
 }
 
+class JpsStation {
+  final String stationCode;
+  final String? stationName;
+  final String? river;
+  final String? district;
+  final String? state;
+  final double? currentLevelM;
+  final String? readTime;
+  final String? status;
+
+  const JpsStation({
+    required this.stationCode,
+    this.stationName,
+    this.river,
+    this.district,
+    this.state,
+    this.currentLevelM,
+    this.readTime,
+    this.status,
+  });
+
+  factory JpsStation.fromJson(Map<String, dynamic> json) => JpsStation(
+        stationCode: json['station_code'] as String,
+        stationName: json['station_name'] as String?,
+        river: json['river'] as String?,
+        district: json['district'] as String?,
+        state: json['state'] as String?,
+        currentLevelM: (json['current_level_m'] as num?)?.toDouble(),
+        readTime: json['read_time'] as String?,
+        status: json['status'] as String?,
+      );
+}
+
+class JpsSyncResult {
+  final String dataSource;
+  final String syncedAt;
+  final bool cached;
+  final String? fallbackReason;
+  final List<JpsStation> stations;
+
+  const JpsSyncResult({
+    required this.dataSource,
+    required this.syncedAt,
+    this.cached = false,
+    this.fallbackReason,
+    this.stations = const [],
+  });
+
+  factory JpsSyncResult.fromJson(Map<String, dynamic> json) => JpsSyncResult(
+        dataSource: json['data_source'] as String? ?? 'seed_calibration',
+        syncedAt: json['synced_at'] as String? ?? '',
+        cached: json['cached'] as bool? ?? false,
+        fallbackReason: json['fallback_reason'] as String?,
+        stations: [
+          for (final s in (json['stations'] as List? ?? []))
+            JpsStation.fromJson(s as Map<String, dynamic>),
+        ],
+      );
+
+  bool get isLive => dataSource == 'live_jps';
+}
+
 class GaugeDetail {
   final String stationCode;
   final String stationName;

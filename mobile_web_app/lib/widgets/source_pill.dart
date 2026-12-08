@@ -6,33 +6,54 @@ import '../core/theme.dart';
 /// live telemetry or a calibrated monsoon test scenario.
 class SourcePill extends StatelessWidget {
   final String source;
+  final bool live;
 
-  const SourcePill({super.key, required this.source});
+  const SourcePill({super.key, required this.source, this.live = false});
+
+  const SourcePill.jps({super.key, String? dataSource})
+      : source = dataSource == 'live_jps' ? 'Live JPS InfoBanjir' : 'JPS Calibration Seed',
+        live = dataSource == 'live_jps';
 
   @override
   Widget build(BuildContext context) {
     final light = Theme.of(context).brightness == Brightness.light;
+    final Color foreground;
+    final Color fill;
+    final Color border;
+    if (live) {
+      foreground = light ? kEmeraldInk : const Color(0xFF34D399);
+      fill = kEmerald.withValues(alpha: light ? 0.12 : 0.20);
+      border = kEmerald.withValues(alpha: 0.45);
+    } else {
+      foreground = light ? kSlateTimestamp : const Color(0xFF9FB2C8);
+      fill = light
+          ? Colors.white.withValues(alpha: 0.85)
+          : Colors.white.withValues(alpha: 0.10);
+      border = light
+          ? kSlateTimestamp.withValues(alpha: 0.35)
+          : Colors.white.withValues(alpha: 0.16);
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: light
-            ? Colors.white.withValues(alpha: 0.85)
-            : Colors.white.withValues(alpha: 0.10),
+        color: fill,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: light
-              ? kSlateTimestamp.withValues(alpha: 0.35)
-              : Colors.white.withValues(alpha: 0.16),
-        ),
+        border: Border.all(color: border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.dataset_outlined,
-            size: 11,
-            color: light ? kSlateTimestamp : const Color(0xFF9FB2C8),
-          ),
+          if (live)
+            Container(
+              width: 6,
+              height: 6,
+              decoration: const BoxDecoration(
+                color: kEmerald,
+                shape: BoxShape.circle,
+              ),
+            )
+          else
+            Icon(Icons.dataset_outlined, size: 11, color: foreground),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
@@ -42,7 +63,7 @@ class SourcePill extends StatelessWidget {
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w600,
-                color: light ? kSlateTimestamp : const Color(0xFF9FB2C8),
+                color: foreground,
               ),
             ),
           ),

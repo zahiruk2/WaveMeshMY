@@ -6,6 +6,7 @@ import 'features/admin/admin_console_screen.dart';
 import 'features/consumer/consumer_home_screen.dart';
 import 'features/guest/public_overview_screen.dart';
 import 'state/app_state.dart';
+import 'state/jps_sync_state.dart';
 import 'state/location_state.dart';
 import 'widgets/glass.dart';
 
@@ -16,16 +17,19 @@ class WaveMeshApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => LocationState()..detect(),
-      child: MaterialApp(
-        title: 'WaveMeshMY',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.light),
-        darkTheme: buildTheme(Brightness.dark),
-        themeMode: ThemeMode.light,
-        builder: (context, child) => LiquidBackground(
-          child: child ?? const SizedBox.shrink(),
+      child: ChangeNotifierProvider(
+        create: (_) => JpsSyncState(),
+        child: MaterialApp(
+          title: 'WaveMeshMY',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(Brightness.light),
+          darkTheme: buildTheme(Brightness.dark),
+          themeMode: ThemeMode.light,
+          builder: (context, child) => LiquidBackground(
+            child: child ?? const SizedBox.shrink(),
+          ),
+          home: const RootShell(),
         ),
-        home: const RootShell(),
       ),
     );
   }

@@ -86,6 +86,14 @@ class ApiService {
   static Future<Map<String, dynamic>> health() async =>
       _get('/health') as Map<String, dynamic>;
 
+  static Future<JpsSyncResult> jpsSync({bool force = false}) async {
+    final data = await _get(
+      '/api/jps/sync',
+      query: force ? const {'force': 'true'} : null,
+    );
+    return JpsSyncResult.fromJson(data as Map<String, dynamic>);
+  }
+
   static Future<List<FloodStatus>> floodStatus() async {
     final data = await _get('/api/flood/status');
     return [
