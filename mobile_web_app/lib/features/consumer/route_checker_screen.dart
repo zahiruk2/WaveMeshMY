@@ -213,7 +213,6 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
 
   Widget _summaryCard(BuildContext context, RouteCheckResult result) {
     final ok = !result.hasDeadZone && result.floodWarnings.isEmpty;
-    final light = Theme.of(context).brightness == Brightness.light;
     final ink = ok
         ? kEmeraldInk
         : (result.hasDeadZone ? kCrimsonInk : kAmberInk);
@@ -254,10 +253,10 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
                               'dead zone. '
                               '${result.floodWarnings.isEmpty ? '' : 'There are also active flood advisories.'}'
                           : 'Flood advisories are active along this route.'),
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: light ? kSlateTitle : const Color(0xFFE6EDF3),
+                    color: Color(0xFF0F172A),
                   ),
                 ),
               ),
@@ -274,9 +273,9 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
           const SizedBox(height: 8),
           Text(
             'Checked ${formatMyt(result.checkedAt)}',
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 12,
-              color: light ? kSlateTimestamp : const Color(0xFF9FB2C8),
+              color: Color(0xFF475569),
             ),
           ),
         ],

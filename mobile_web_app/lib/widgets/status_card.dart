@@ -1,18 +1,17 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 
-/// Bright frosted white glass surface for status cards (flood advisories,
-/// route warnings). Keeps text on a near-opaque light surface instead of a
-/// muddy colored fill: white at 88% opacity, a 1.5px colored hairline, and a
-/// soft colored tint strip along the left edge.
+/// Crisp white status surface for status cards (flood advisories, route
+/// warnings). Renders as an opaque white card (never a translucent blur that
+/// blends into the background) with a 1.5px colored hairline border and a
+/// solid 5px accent bar along the left edge. Callers must lay content out
+/// with MainAxisSize.min so the card hugs its content.
 class StatusGlassCard extends StatelessWidget {
   final Widget child;
   final Color accent;
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
-  final double blurSigma;
 
   const StatusGlassCard({
     super.key,
@@ -20,47 +19,31 @@ class StatusGlassCard extends StatelessWidget {
     required this.accent,
     this.padding = const EdgeInsets.all(14),
     this.margin,
-    this.blurSigma = 18,
   });
 
   @override
   Widget build(BuildContext context) {
-    final light = Theme.of(context).brightness == Brightness.light;
     final radius = BorderRadius.circular(kGlassRadius);
-    final surface = light
-        ? Colors.white.withValues(alpha: 0.88)
-        : const Color(0xFF152238).withValues(alpha: 0.88);
-    Widget card = ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: radius,
-            border: Border(
-              left: BorderSide(
-                width: 5,
-                color: accent.withValues(alpha: light ? 0.38 : 0.5),
-              ),
-              top: BorderSide(
-                width: 1.5,
-                color: accent.withValues(alpha: light ? 0.45 : 0.55),
-              ),
-              right: BorderSide(
-                width: 1.5,
-                color: accent.withValues(alpha: light ? 0.45 : 0.55),
-              ),
-              bottom: BorderSide(
-                width: 1.5,
-                color: accent.withValues(alpha: light ? 0.45 : 0.55),
-              ),
-            ),
-          ),
-          child: child,
+    Widget card = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: const Color(0xF5FFFFFF),
+        borderRadius: radius,
+        border: Border(
+          left: BorderSide(width: 5, color: accent),
+          top: BorderSide(width: 1.5, color: accent),
+          right: BorderSide(width: 1.5, color: accent),
+          bottom: BorderSide(width: 1.5, color: accent),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.10),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
+      child: child,
     );
     if (margin == null) return card;
     return Container(margin: margin, child: card);

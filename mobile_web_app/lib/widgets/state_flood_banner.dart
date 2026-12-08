@@ -32,16 +32,20 @@ class FloodBanner extends StatelessWidget {
         _ => Icons.check_circle_outline,
       };
 
+  String get _badgeLabel => switch (status.status) {
+        'danger' => 'Danger',
+        'warning' => 'Flood Warning',
+        'watch' => 'Flood Watch',
+        _ => 'All Clear',
+      };
+
   @override
   Widget build(BuildContext context) {
-    final light = Theme.of(context).brightness == Brightness.light;
-    final titleColor = light ? kSlateTitle : Colors.white;
-    final bodyColor = light ? kSlateTitle : const Color(0xFFE6EDF3);
-    final timestampColor = light ? kSlateTimestamp : const Color(0xFF9FB2C8);
     return StatusGlassCard(
       accent: _ink,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
             width: 34,
@@ -57,23 +61,24 @@ class FloodBanner extends StatelessWidget {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: Text(
-                        '${status.state} — ${status.statusLabel}',
-                        style: TextStyle(
+                        '${status.state} — $_badgeLabel',
+                        style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
-                          color: titleColor,
+                          color: Color(0xFF0F172A),
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     StatusPill(
-                      label: status.statusLabel,
+                      label: _badgeLabel,
                       ink: _ink,
                       background: _pillBg,
                     ),
@@ -83,16 +88,19 @@ class FloodBanner extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     status.message!,
-                    style: TextStyle(fontSize: 12.5, color: bodyColor),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Color(0xFF0F172A),
+                    ),
                   ),
                 ],
                 if (status.updatedAt != null) ...[
                   const SizedBox(height: 4),
                   Text(
                     'Updated ${formatMyt(status.updatedAt)}',
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 12,
-                      color: timestampColor,
+                      color: Color(0xFF475569),
                     ),
                   ),
                 ],
