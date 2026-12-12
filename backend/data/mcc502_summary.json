@@ -1,0 +1,157 @@
+{
+  "dataset": "OpenCelliD MCC 502 (Malaysia)",
+  "generated_at": "2026-12-12T15:03:26.159445+00:00",
+  "source_file": "502.csv",
+  "total_towers": 96696,
+  "carrier_counts": {
+    "CelcomDigi": 55384,
+    "Maxis": 29007,
+    "Other MY Carrier": 5098,
+    "Yes": 4647,
+    "U Mobile": 1640,
+    "Unifi": 920
+  },
+  "radio_counts": {
+    "GSM": 54585,
+    "LTE": 41796,
+    "NR": 313,
+    "UMTS": 2
+  },
+  "generation_counts": {
+    "2G": 54585,
+    "4G": 41796,
+    "5G": 313,
+    "3G": 2
+  },
+  "band_counts": {
+    "900": 38196,
+    "1800": 37323,
+    "700": 10637,
+    "2600": 10388,
+    "3500": 151,
+    "2100": 1
+  },
+  "district_counts": [
+    {
+      "district": "Kuala Lumpur",
+      "state": "Kuala Lumpur",
+      "tower_count": 35171
+    },
+    {
+      "district": "Penang",
+      "state": "Pulau Pinang",
+      "tower_count": 13446
+    },
+    {
+      "district": "Sepang",
+      "state": "Selangor",
+      "tower_count": 6706
+    },
+    {
+      "district": "Putrajaya",
+      "state": "Putrajaya",
+      "tower_count": 6457
+    },
+    {
+      "district": "Johor Bahru",
+      "state": "Johor",
+      "tower_count": 5185
+    },
+    {
+      "district": "Kuantan",
+      "state": "Pahang",
+      "tower_count": 4158
+    },
+    {
+      "district": "Kota Bharu",
+      "state": "Kelantan",
+      "tower_count": 3105
+    },
+    {
+      "district": "Ayer Keroh",
+      "state": "Melaka",
+      "tower_count": 2680
+    },
+    {
+      "district": "Seremban",
+      "state": "Negeri Sembilan",
+      "tower_count": 2510
+    },
+    {
+      "district": "Nilai",
+      "state": "Negeri Sembilan",
+      "tower_count": 2182
+    },
+    {
+      "district": "Kuala Terengganu",
+      "state": "Terengganu",
+      "tower_count": 2005
+    },
+    {
+      "district": "Kota Kinabalu",
+      "state": "Sabah",
+      "tower_count": 1970
+    },
+    {
+      "district": "Skudai",
+      "state": "Johor",
+      "tower_count": 1949
+    },
+    {
+      "district": "Jasin",
+      "state": "Melaka",
+      "tower_count": 1287
+    },
+    {
+      "district": "Rembau",
+      "state": "Negeri Sembilan",
+      "tower_count": 1144
+    },
+    {
+      "district": "Pagoh",
+      "state": "Johor",
+      "tower_count": 1139
+    },
+    {
+      "district": "Yong Peng",
+      "state": "Johor",
+      "tower_count": 1123
+    },
+    {
+      "district": "Kluang",
+      "state": "Johor",
+      "tower_count": 997
+    },
+    {
+      "district": "Kulai",
+      "state": "Johor",
+      "tower_count": 994
+    },
+    {
+      "district": "Alor Gajah",
+      "state": "Melaka",
+      "tower_count": 965
+    },
+    {
+      "district": "Muar",
+      "state": "Johor",
+      "tower_count": 780
+    },
+    {
+      "district": "Tampin",
+      "state": "Negeri Sembilan",
+      "tower_count": 707
+    },
+    {
+      "district": "Kuching",
+      "state": "Sarawak",
+      "tower_count": 36
+    }
+  ],
+  "bbox": {
+    "min_lat": 1.1362,
+    "max_lat": 6.9501,
+    "min_lon": 99.6856,
+    "max_lon": 118.0847
+  }
+}

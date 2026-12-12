@@ -1,6 +1,4 @@
-import 'dart:ui' show Size;
-
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -28,7 +26,7 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('v1.0 badge opens the What\'s New changelog sheet', (
+  testWidgets('v1.2 badge opens the What\'s New changelog sheet', (
     WidgetTester tester,
   ) async {
     final appState = AppState();
@@ -39,11 +37,17 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('v1.0'), findsOneWidget);
+    expect(find.text('v1.2'), findsOneWidget);
     await tester.tap(find.byType(WhatsNewBadge));
     await tester.pumpAndSettle();
     expect(find.text("What's New"), findsOneWidget);
-    expect(find.textContaining('Monsoon Connectivity Baseline'), findsOneWidget);
+    expect(find.textContaining('Nationwide OpenCelliD Coverage Engine'), findsOneWidget);
+    expect(find.textContaining('96,696 nationwide cells'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('Monsoon Connectivity Baseline'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.textContaining('207 MCC 502 towers'), findsOneWidget);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();

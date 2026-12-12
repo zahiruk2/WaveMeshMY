@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
@@ -14,6 +15,7 @@ import '../../widgets/location_pill.dart';
 import '../../widgets/signal_radar.dart';
 import '../../widgets/signal_tier_badge.dart';
 import '../../widgets/source_pill.dart';
+import '../../widgets/tower_map.dart';
 
 class SignalCheckerScreen extends StatefulWidget {
   final double? initialLat;
@@ -43,6 +45,9 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
   AreaLocation? _override;
   String? _manualLabel;
   LocationState? _locationState;
+  int _viewMode = 0;
+  List<MapTower>? _mapTowers;
+  String? _mapLoadedKey;
 
   final _latController = TextEditingController();
   final _lonController = TextEditingController();
@@ -104,6 +109,8 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _mapTowers = null;
+      _mapLoadedKey = null;
     });
     try {
       final results = await ApiService.signalCheck(location.lat, location.lon);
@@ -118,6 +125,33 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
       if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _ensureMapTowers() async {
+    final location = _location;
+    final key =
+        '${location.lat.toStringAsFixed(5)},${location.lon.toStringAsFixed(5)}';
+    if (_mapLoadedKey == key && _mapTowers != null) return;
+    if (_mapLoadedKey == key) return;
+    setState(() => _mapLoadedKey = key);
+    try {
+      final result = await ApiService.towersBBox(
+        location.lat - 0.06,
+        location.lon - 0.06,
+        location.lat + 0.06,
+        location.lon + 0.06,
+        limit: 300,
+      );
+      if (!mounted) return;
+      setState(() => _mapTowers = result.towers);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _mapLoadedKey = null;
+        });
+      }
     }
   }
 
@@ -211,12 +245,62 @@ class _SignalCheckerScreenState extends State<SignalCheckerScreen> {
         if (_results != null && _results!.isNotEmpty) ...[
           _verdictCard(context, _results!.first),
           const SizedBox(height: 12),
-          _nearestTowersCard(context),
+          SegmentedTabs(
+            labels: const ['Radar / List', 'Interactive Map'],
+            index: _viewMode,
+            onChanged: (index) {
+              setState(() => _viewMode = index);
+              if (index == 1) _ensureMapTowers();
+            },
+          ),
           const SizedBox(height: 12),
-          _carrierRanking(context),
-          const SizedBox(height: 12),
-          _radarDrawer(context),
+          if (_viewMode == 1)
+            _mapSection(context)
+          else ...[
+            _nearestTowersCard(context),
+            const SizedBox(height: 12),
+            _carrierRanking(context),
+            const SizedBox(height: 12),
+            _radarDrawer(context),
+          ],
         ],
+      ],
+    );
+  }
+
+  Widget _mapSection(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final towers = _mapTowers;
+    final location = _location;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GlassCard(
+          padding: const EdgeInsets.all(6),
+          child: towers == null
+              ? const SizedBox(
+                  height: 420,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              : InteractiveTowerMap(
+                  centerLat: location.lat,
+                  centerLon: location.lon,
+                  initialZoom: 13,
+                  towers: towers,
+                  referencePoint: LatLng(location.lat, location.lon),
+                ),
+        ),
+        const SizedBox(height: 10),
+        const MapLegend(),
+        const SizedBox(height: 8),
+        Text(
+          'Carrier towers around ${location.district.isEmpty ? 'this point' : location.district}. '
+          'Tap a pin to inspect the cell (radio, band, LAC/CID, predicted '
+          'signal). Circles are OpenCelliD coverage estimates.',
+          style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        const SourcePill(source: 'OpenCelliD MCC 502'),
       ],
     );
   }

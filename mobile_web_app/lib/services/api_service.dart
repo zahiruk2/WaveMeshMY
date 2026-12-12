@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -142,6 +143,58 @@ class ApiService {
       for (final item in data as List)
         NearbyTower.fromJson(item as Map<String, dynamic>),
     ];
+  }
+
+  static Future<TowerBboxResult> towersBBox(
+    double minLat,
+    double minLon,
+    double maxLat,
+    double maxLon, {
+    int limit = 300,
+  }) async {
+    final data = await _get(
+      '/api/towers/bbox',
+      query: {
+        'min_lat': minLat.toString(),
+        'min_lon': minLon.toString(),
+        'max_lat': maxLat.toString(),
+        'max_lon': maxLon.toString(),
+        'limit': limit.toString(),
+      },
+    );
+    return TowerBboxResult.fromJson(data as Map<String, dynamic>);
+  }
+
+  static Future<DatasetSummary> towersDatasetSummary() async {
+    final data = await _get('/api/towers/dataset-summary');
+    return DatasetSummary.fromJson(data as Map<String, dynamic>);
+  }
+
+  static Future<ImportStats> adminImportTowersCsv(
+    Uint8List bytes,
+    String filename,
+  ) async {
+    try {
+      final request = http.MultipartRequest('POST', _uri('/api/admin/towers/import-csv'))
+        ..headers.addAll(_headers(admin: true))
+        ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
+      final response = await request.send();
+      final body = await _readBody(response);
+      if (response.statusCode >= 400) {
+        throw ApiException('HTTP ${response.statusCode}: $body', response.statusCode);
+      }
+      final data = jsonDecode(body) as Map<String, dynamic>;
+      return ImportStats.fromJson((data['stats'] as Map<String, dynamic>? ?? {}));
+    } on http.ClientException catch (e) {
+      throw ApiException(
+        'Backend unreachable at ${AppConfig.backendUrl} (${e.message})',
+      );
+    }
+  }
+
+  static Future<String> _readBody(http.StreamedResponse response) async {
+    final bytes = await response.stream.toBytes();
+    return utf8.decode(bytes);
   }
 
   static Future<RouteCheckResult> routeCheck(

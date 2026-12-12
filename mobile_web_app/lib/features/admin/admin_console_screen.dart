@@ -1,6 +1,10 @@
-import 'package:flutter/material.dart';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/constants.dart';
 import '../../core/propagation.dart';
 import '../../core/theme.dart';
 import '../../core/time.dart';
@@ -8,6 +12,7 @@ import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../state/app_state.dart';
 import '../../widgets/carrier_pill.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/hydrograph.dart';
 import '../../widgets/source_pill.dart';
 import '../consumer/signal_checker_screen.dart';
@@ -211,28 +216,29 @@ class _TowersTabState extends State<_TowersTab> {
             ]);
           }
           final towers = snapshot.data ?? const [];
-          return ListView.builder(
+          return ListView(
             padding: const EdgeInsets.symmetric(vertical: 6),
-            itemCount: towers.length,
-            itemBuilder: (context, index) {
-              final tower = towers[index];
-              return Card(
-                child: ListTile(
-                  onTap: () => _showTowerSheet(context, tower),
-                  title: Text(
-                    '${tower.siteName ?? 'Unnamed site'} · '
-                    '${tower.carrierLabel} (MNC ${tower.mnc})',
+            children: [
+              const _DatasetStatusCard(),
+              const SizedBox(height: 6),
+              for (final tower in towers)
+                Card(
+                  child: ListTile(
+                    onTap: () => _showTowerSheet(context, tower),
+                    title: Text(
+                      '${tower.siteName ?? 'Unnamed site'} · '
+                      '${tower.carrierLabel} (MNC ${tower.mnc})',
+                    ),
+                    subtitle: Text(
+                      '${tower.radio} · ${tower.district}, ${tower.state} · '
+                      '(${tower.lat.toStringAsFixed(5)}, '
+                      '${tower.lon.toStringAsFixed(5)})'
+                      '${tower.rangeM != null ? ' · range ${tower.rangeM} m' : ''}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
                   ),
-                  subtitle: Text(
-                    '${tower.radio} · ${tower.district}, ${tower.state} · '
-                    '(${tower.lat.toStringAsFixed(5)}, '
-                    '${tower.lon.toStringAsFixed(5)})'
-                    '${tower.rangeM != null ? ' · range ${tower.rangeM} m' : ''}',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
                 ),
-              );
-            },
+            ],
           );
         },
       ),
@@ -630,6 +636,261 @@ class _V2Badge extends StatelessWidget {
           color: Theme.of(context).colorScheme.secondary,
         ),
       ),
+    );
+  }
+}
+
+String _fmtCount(int n) => n.toString().replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (match) => ',',
+    );
+
+class _DatasetStatusCard extends StatefulWidget {
+  const _DatasetStatusCard();
+
+  @override
+  State<_DatasetStatusCard> createState() => _DatasetStatusCardState();
+}
+
+class _DatasetStatusCardState extends State<_DatasetStatusCard> {
+  DatasetSummary? _summary;
+  String? _error;
+  bool _importing = false;
+  ImportStats? _lastImport;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final summary = await ApiService.towersDatasetSummary();
+      if (!mounted) return;
+      setState(() {
+        _summary = summary;
+        _error = null;
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _pickAndImport() async {
+    if (_importing) return;
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['csv', 'gz'],
+    );
+    if (files.isEmpty) return;
+    final file = files.single;
+    Uint8List? bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } on Exception {
+      bytes = null;
+    }
+    if (bytes == null || bytes.isEmpty) return;
+    setState(() => _importing = true);
+    try {
+      final stats = await ApiService.adminImportTowersCsv(bytes, file.name);
+      if (!mounted) return;
+      setState(() => _lastImport = stats);
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Imported ${_fmtCount(stats.towersInserted)} towers from '
+              '${file.name} (${_fmtCount(stats.totalTowersInDb)} total in '
+              'database).',
+            ),
+          ),
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.message);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Import failed: ${e.message}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final summary = _summary;
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.dataset_outlined, color: kEmeraldLight),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'OpenCelliD MCC 502 dataset',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: (summary?.dbAvailable ?? false)
+                      ? kEmerald.withValues(alpha: 0.14)
+                      : kAmber.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: (summary?.dbAvailable ?? false)
+                        ? kEmerald.withValues(alpha: 0.4)
+                        : kAmber.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  (summary?.dbAvailable ?? false) ? 'Imported' : 'Seed fallback',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: (summary?.dbAvailable ?? false)
+                        ? kEmeraldLight
+                        : kAmber,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_error != null)
+            Text(_error!, style: TextStyle(color: scheme.error))
+          else if (summary == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: LinearProgressIndicator(minHeight: 3),
+            )
+          else ...[
+            Text(
+              '${_fmtCount(summary.totalTowers)} towers imported'
+              '${summary.sourceFile != null ? ' from ${summary.sourceFile}' : ''}',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              summary.generatedAt == null
+                  ? summary.dataset
+                  : '${summary.dataset} · updated ${formatMyt(summary.generatedAt)}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            _carrierBars(context, summary),
+            if (_lastImport != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Last import: ${_lastImport!.rowsParsed} rows parsed, '
+                '${_lastImport!.towersInserted} inserted, '
+                '${_lastImport!.duplicatesSkipped} duplicates skipped.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _importing ? null : _pickAndImport,
+              icon: _importing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.upload_file),
+              label: Text(_importing ? 'Importing…' : 'Import OpenCelliD CSV'),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Upload a nationwide OpenCelliD MCC 502 export (.csv or .csv.gz) '
+            'to POST /api/admin/towers/import-csv and rebuild the spatial '
+            'database live.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _carrierBars(BuildContext context, DatasetSummary summary) {
+    final scheme = Theme.of(context).colorScheme;
+    final entries = [
+      ...summary.carrierCounts.entries,
+    ]..sort((a, b) => b.value.compareTo(a.value));
+    if (entries.isEmpty) return const SizedBox.shrink();
+    final maxCount = entries.first.value;
+    return Column(
+      children: [
+        for (final entry in entries)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 96,
+                  child: Text(
+                    entry.key,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: SizedBox(
+                      height: 10,
+                      child: Row(
+                        children: [
+                          FractionallySizedBox(
+                            widthFactor: maxCount == 0
+                                ? 0
+                                : (entry.value / maxCount).clamp(0.02, 1.0),
+                            child: Container(
+                              color: carrierColor(entry.key),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 56,
+                  child: Text(
+                    _fmtCount(entry.value),
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

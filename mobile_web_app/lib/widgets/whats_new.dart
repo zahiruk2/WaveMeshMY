@@ -1,5 +1,5 @@
 import 'dart:ui';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/theme.dart';
 
@@ -18,6 +18,37 @@ class ChangelogEntry {
 }
 
 const appChangelog = [
+  ChangelogEntry(
+    version: 'v1.2-mcc502',
+    date: '13 Dec 2026',
+    title: 'Nationwide OpenCelliD Coverage Engine',
+    highlights: [
+      'OpenCelliD MCC 502 ingestion engine: 96,696 nationwide cells '
+          'streamed into an indexed SQLite spatial database',
+      'MNC mapper: Maxis, CelcomDigi, U Mobile, Unifi, Yes — plus an '
+          '"Other MY Carrier" fallback',
+      'Fast spatial API: /api/towers/bbox map viewports and an upgraded '
+          '/api/towers/nearby with carrier filters and predicted dBm',
+      'Interactive OpenStreetMap coverage view on Check a place and '
+          'Check a route: color-coded carrier pins and coverage circles',
+      'Tap any tower pin to inspect radio, band, LAC/CID and predicted '
+          'signal (Okumura-Hata / COST-231)',
+      'Admin console: dataset status card, carrier distribution chart, '
+          'and live CSV upload via /api/admin/towers/import-csv',
+      'Graceful fallback to the curated seed until an import has run',
+    ],
+  ),
+  ChangelogEntry(
+    version: 'v1.1-live-jps',
+    date: '10 Dec 2026',
+    title: 'Live JPS InfoBanjir Sync',
+    highlights: [
+      'Live river water levels from JPS Public InfoBanjir with 10-minute '
+          'caching and seed calibration fallback',
+      'Honest SourcePill labels on every reading so judges can tell live '
+          'vs calibrated data',
+    ],
+  ),
   ChangelogEntry(
     version: 'v1.0-base',
     date: '8 Dec 2026',
@@ -63,7 +94,7 @@ class WhatsNewBadge extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               Text(
-                'v1.0',
+                'v1.2',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w800,
@@ -159,7 +190,7 @@ class _WhatsNewSheet extends StatelessWidget {
                           ),
                         ),
                         child: Text(
-                          'v1.0',
+                          'v1.2',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,

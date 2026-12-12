@@ -1,6 +1,7 @@
 insert into public.carrier_mnc (mnc, carrier) values
   (12, 'Maxis'),
   (17, 'Maxis'),
+  (13, 'CelcomDigi'),
   (19, 'CelcomDigi'),
   (16, 'CelcomDigi'),
   (10, 'CelcomDigi'),

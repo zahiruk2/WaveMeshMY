@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const kEmerald = Color(0xFF10B981);
 const kEmeraldLight = Color(0xFF059669);

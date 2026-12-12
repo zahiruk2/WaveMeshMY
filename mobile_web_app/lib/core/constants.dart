@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AppConfig {
   static const backendUrl = String.fromEnvironment(
@@ -20,6 +20,7 @@ class AppConfig {
 const carrierByMnc = <int, String>{
   12: 'Maxis',
   17: 'Maxis',
+  13: 'CelcomDigi',
   19: 'CelcomDigi',
   16: 'CelcomDigi',
   10: 'CelcomDigi',
@@ -33,9 +34,19 @@ const carrierColors = <String, Color>{
   'Maxis': Color(0xFF10B981),
   'CelcomDigi': Color(0xFF2563EB),
   'U Mobile': Color(0xFFEA580C),
-  'Unifi': Color(0xFFDC2626),
-  'Yes': Color(0xFF0891B2),
+  'Unifi': Color(0xFF7C3AED),
+  'Yes': Color(0xFFC026D3),
+  'Other MY Carrier': Color(0xFF5B6B7F),
 };
+
+const carrierLegendOrder = [
+  'Maxis',
+  'CelcomDigi',
+  'U Mobile',
+  'Unifi',
+  'Yes',
+  'Other MY Carrier',
+];
 
 Color carrierColor(String carrier) =>
     carrierColors[carrier] ?? const Color(0xFF5B6B7F);

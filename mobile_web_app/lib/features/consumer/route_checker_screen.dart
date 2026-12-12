@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
@@ -7,8 +10,10 @@ import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/signal_tier_badge.dart';
+import '../../widgets/source_pill.dart';
 import '../../widgets/state_flood_banner.dart';
 import '../../widgets/status_card.dart';
+import '../../widgets/tower_map.dart';
 
 class RouteCheckerScreen extends StatefulWidget {
   const RouteCheckerScreen({super.key});
@@ -22,11 +27,14 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
   RouteCheckResult? _result;
   bool _loading = false;
   String? _error;
+  int _viewMode = 0;
+  List<MapTower>? _mapTowers;
 
   Future<void> _check() async {
     setState(() {
       _loading = true;
       _error = null;
+      _mapTowers = null;
     });
     try {
       final waypoints = [
@@ -39,6 +47,34 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
       if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _ensureMapTowers() async {
+    if (_mapTowers != null || _result == null) return;
+    final stops = _route.stops;
+    var minLat = stops.first.lat;
+    var maxLat = stops.first.lat;
+    var minLon = stops.first.lon;
+    var maxLon = stops.first.lon;
+    for (final stop in stops) {
+      minLat = math.min(minLat, stop.lat);
+      maxLat = math.max(maxLat, stop.lat);
+      minLon = math.min(minLon, stop.lon);
+      maxLon = math.max(maxLon, stop.lon);
+    }
+    try {
+      final result = await ApiService.towersBBox(
+        minLat - 0.2,
+        minLon - 0.2,
+        maxLat + 0.2,
+        maxLon + 0.2,
+        limit: 300,
+      );
+      if (!mounted) return;
+      setState(() => _mapTowers = result.towers);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
     }
   }
 
@@ -91,12 +127,66 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
               padding: const EdgeInsets.only(top: 10),
               child: FloodBanner(status: warning),
             ),
-          for (var i = 0; i < _result!.segments.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: _segmentCard(context, i + 1, _result!.segments[i]),
-            ),
+          const SizedBox(height: 12),
+          SegmentedTabs(
+            labels: const ['Radar / List', 'Interactive Map'],
+            index: _viewMode,
+            onChanged: (index) {
+              setState(() => _viewMode = index);
+              if (index == 1) _ensureMapTowers();
+            },
+          ),
+          const SizedBox(height: 12),
+          if (_viewMode == 1)
+            _mapSection(context)
+          else
+            for (var i = 0; i < _result!.segments.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _segmentCard(context, i + 1, _result!.segments[i]),
+              ),
         ],
+      ],
+    );
+  }
+
+  Widget _mapSection(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final towers = _mapTowers;
+    final stops = _route.stops;
+    final centerLat = (stops.first.lat + stops.last.lat) / 2;
+    final centerLon = (stops.first.lon + stops.last.lon) / 2;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GlassCard(
+          padding: const EdgeInsets.all(6),
+          child: towers == null
+              ? const SizedBox(
+                  height: 420,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              : InteractiveTowerMap(
+                  centerLat: centerLat,
+                  centerLon: centerLon,
+                  initialZoom: 8,
+                  towers: towers,
+                  routePoints: [
+                    for (final stop in stops) [stop.lat, stop.lon],
+                  ],
+                  referencePoint: LatLng(centerLat, centerLon),
+                ),
+        ),
+        const SizedBox(height: 10),
+        const MapLegend(),
+        const SizedBox(height: 8),
+        Text(
+          'Towers along ${_route.name} with estimated coverage circles. Tap '
+          'a pin to inspect the cell; the emerald line is your route.',
+          style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        const SourcePill(source: 'OpenCelliD MCC 502'),
       ],
     );
   }
@@ -109,7 +199,10 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
       children: [
         for (final route in presetRoutes)
           GestureDetector(
-            onTap: () => setState(() => _route = route),
+            onTap: () => setState(() {
+              _route = route;
+              _mapTowers = null;
+            }),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(

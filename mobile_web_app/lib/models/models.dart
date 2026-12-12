@@ -235,12 +235,167 @@ class TowerRecord {
 
   static String carrierByMncLookup(int mnc) => switch (mnc) {
         12 || 17 => 'Maxis',
-        19 || 16 || 10 => 'CelcomDigi',
+        13 || 19 || 16 || 10 => 'CelcomDigi',
         18 => 'U Mobile',
         153 || 11 => 'Unifi',
         152 => 'Yes',
         _ => 'MNC $mnc',
       };
+}
+
+class MapTower {
+  final int mcc;
+  final int mnc;
+  final String carrier;
+  final String radio;
+  final String generation;
+  final String band;
+  final double lat;
+  final double lon;
+  final String? district;
+  final String? state;
+  final int? lac;
+  final int? cid;
+  final int? freqMhz;
+  final int? rangeM;
+  final String source;
+
+  const MapTower({
+    required this.mcc,
+    required this.mnc,
+    required this.carrier,
+    required this.radio,
+    required this.generation,
+    required this.band,
+    required this.lat,
+    required this.lon,
+    this.district,
+    this.state,
+    this.lac,
+    this.cid,
+    this.freqMhz,
+    this.rangeM,
+    this.source = 'OpenCelliD MCC 502',
+  });
+
+  factory MapTower.fromJson(Map<String, dynamic> json) => MapTower(
+        mcc: json['mcc'] as int? ?? 502,
+        mnc: json['mnc'] as int,
+        carrier: json['carrier'] as String? ?? 'Unknown',
+        radio: json['radio'] as String? ?? 'LTE',
+        generation: json['generation'] as String? ?? '4G',
+        band: json['band'] as String? ?? '',
+        lat: (json['lat'] as num).toDouble(),
+        lon: (json['lon'] as num).toDouble(),
+        district: json['district'] as String?,
+        state: json['state'] as String?,
+        lac: json['lac'] as int?,
+        cid: json['cid'] as int?,
+        freqMhz: json['freq_mhz'] as int?,
+        rangeM: json['range_m'] as int?,
+        source: json['source'] as String? ?? 'OpenCelliD MCC 502',
+      );
+
+  String get locationLabel =>
+      district == null || district!.isEmpty ? 'Malaysia' : '$district, $state';
+}
+
+class TowerBboxResult {
+  final int count;
+  final bool truncated;
+  final Map<String, int> carrierCounts;
+  final String source;
+  final List<MapTower> towers;
+
+  const TowerBboxResult({
+    required this.count,
+    required this.truncated,
+    required this.carrierCounts,
+    required this.source,
+    required this.towers,
+  });
+
+  factory TowerBboxResult.fromJson(Map<String, dynamic> json) =>
+      TowerBboxResult(
+        count: json['count'] as int? ?? 0,
+        truncated: json['truncated'] as bool? ?? false,
+        carrierCounts: {
+          for (final e in (json['carrier_counts'] as Map? ?? {}).entries)
+            e.key.toString(): (e.value as num).toInt(),
+        },
+        source: json['source'] as String? ?? '',
+        towers: [
+          for (final t in (json['towers'] as List? ?? []))
+            MapTower.fromJson(t as Map<String, dynamic>),
+        ],
+      );
+}
+
+class DatasetSummary {
+  final String dataSource;
+  final bool dbAvailable;
+  final String dataset;
+  final int totalTowers;
+  final Map<String, int> carrierCounts;
+  final String? sourceFile;
+  final String? generatedAt;
+  final int? districtCount;
+
+  const DatasetSummary({
+    required this.dataSource,
+    required this.dbAvailable,
+    required this.dataset,
+    required this.totalTowers,
+    required this.carrierCounts,
+    this.sourceFile,
+    this.generatedAt,
+    this.districtCount,
+  });
+
+  factory DatasetSummary.fromJson(Map<String, dynamic> json) =>
+      DatasetSummary(
+        dataSource: json['data_source'] as String? ?? '',
+        dbAvailable: json['db_available'] as bool? ?? false,
+        dataset: json['dataset'] as String? ?? '',
+        totalTowers: json['total_towers'] as int? ?? 0,
+        carrierCounts: {
+          for (final e in (json['carrier_counts'] as Map? ?? {}).entries)
+            e.key.toString(): (e.value as num).toInt(),
+        },
+        sourceFile: json['source_file'] as String?,
+        generatedAt: json['generated_at'] as String?,
+        districtCount: json['district_count'] as int?,
+      );
+}
+
+class ImportStats {
+  final String source;
+  final int rowsParsed;
+  final int towersInserted;
+  final int duplicatesSkipped;
+  final int totalTowersInDb;
+  final Map<String, int> carrierBreakdown;
+
+  const ImportStats({
+    required this.source,
+    required this.rowsParsed,
+    required this.towersInserted,
+    required this.duplicatesSkipped,
+    required this.totalTowersInDb,
+    required this.carrierBreakdown,
+  });
+
+  factory ImportStats.fromJson(Map<String, dynamic> json) => ImportStats(
+        source: json['source'] as String? ?? '',
+        rowsParsed: json['rows_parsed'] as int? ?? 0,
+        towersInserted: json['towers_inserted'] as int? ?? 0,
+        duplicatesSkipped: json['duplicates_skipped'] as int? ?? 0,
+        totalTowersInDb: json['total_towers_in_db'] as int? ?? 0,
+        carrierBreakdown: {
+          for (final e in (json['carrier_breakdown'] as Map? ?? {}).entries)
+            e.key.toString(): (e.value as num).toInt(),
+        },
+      );
 }
 
 class Gauge {
