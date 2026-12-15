@@ -59,7 +59,7 @@ void main() {
       expect(tierForDbm(-106), 'Dead Zone');
     });
 
-    test('weather attenuation reduces RSRP and throughput under monsoon rain', () {
+    test('ITU-R P.838 rain fade never improves signal and cuts throughput', () {
       final clearDbm = estimateRsrpDbm(
         600,
         1800,
@@ -75,8 +75,8 @@ void main() {
         1800,
         weather: WeatherCondition.heavyMonsoon,
       );
-      expect(clearDbm, greaterThan(rainDbm));
-      expect(rainDbm, greaterThan(monsoonDbm));
+      expect(clearDbm, greaterThanOrEqualTo(rainDbm));
+      expect(rainDbm, greaterThanOrEqualTo(monsoonDbm));
 
       final clearMbps = estimateThroughputMbps(
         clearDbm,

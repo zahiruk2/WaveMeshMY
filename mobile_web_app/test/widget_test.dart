@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:wavemesh_my/app.dart';
+import 'package:wavemesh_my/services/direct_jps_service.dart';
 
 void main() {
+  setUp(() {
+    DirectJpsService.liveFetchEnabled = false;
+  });
+
   testWidgets('Boots directly into map-first consumer UX without demo/admin UI',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(430, 932));

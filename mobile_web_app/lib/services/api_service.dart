@@ -1,21 +1,28 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/constants.dart';
 import '../models/models.dart';
+import 'api_exception.dart';
+import 'direct_jps_service.dart';
+import 'offline_tower_service.dart';
 
-class ApiException implements Exception {
-  final String message;
-  final int? statusCode;
+export 'api_exception.dart';
 
-  ApiException(this.message, [this.statusCode]);
-
-  @override
-  String toString() => 'ApiError: $message';
-}
-
+/// Data access facade for the app.
+///
+/// Mobile builds (Android/iOS) are standalone: tower queries run against the
+/// bundled offline SQLite database and JPS water levels are fetched directly
+/// from the Public InfoBanjir portal, so no laptop/backend URL is ever
+/// contacted. Web builds keep the FastAPI backend contract.
 class ApiService {
+  static bool get _offlineFirst =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   static Map<String, String> _headers() => const {'Accept': 'application/json'};
 
   static Uri _uri(String path, [Map<String, String>? query]) =>
@@ -77,6 +84,9 @@ class ApiService {
       _get('/health') as Map<String, dynamic>;
 
   static Future<JpsSyncResult> jpsSync({bool force = false}) async {
+    if (_offlineFirst) {
+      return DirectJpsService.instance.sync(force: force);
+    }
     final data = await _get(
       '/api/jps/sync',
       query: force ? const {'force': 'true'} : null,
@@ -101,6 +111,11 @@ class ApiService {
   }
 
   static Future<List<CarrierSignal>> signalCheck(double lat, double lon) async {
+    if (_offlineFirst) {
+      return _offline(
+        () => OfflineTowerService.instance.signalCheck(lat, lon),
+      );
+    }
     final data = await _get(
       '/api/signal-check',
       query: {
@@ -121,6 +136,16 @@ class ApiService {
     int limit = 3,
     String? carrier,
   }) async {
+    if (_offlineFirst) {
+      return _offline(
+        () => OfflineTowerService.instance.nearbyTowers(
+          lat,
+          lon,
+          limit: limit,
+          carrier: carrier,
+        ),
+      );
+    }
     final data = await _get(
       '/api/towers/nearby',
       query: {
@@ -144,6 +169,18 @@ class ApiService {
     int limit = 300,
     String? carrier,
   }) async {
+    if (_offlineFirst) {
+      return _offline(
+        () => OfflineTowerService.instance.towersBBox(
+          minLat,
+          minLon,
+          maxLat,
+          maxLon,
+          limit: limit,
+          carrier: carrier,
+        ),
+      );
+    }
     final data = await _get(
       '/api/towers/bbox',
       query: {
@@ -159,6 +196,9 @@ class ApiService {
   }
 
   static Future<DatasetSummary> towersDatasetSummary() async {
+    if (_offlineFirst) {
+      return _offline(OfflineTowerService.instance.datasetSummary);
+    }
     final data = await _get('/api/towers/dataset-summary');
     return DatasetSummary.fromJson(data as Map<String, dynamic>);
   }
@@ -167,6 +207,14 @@ class ApiService {
     List<List<double>> waypoints, {
     int samplesPerLeg = 5,
   }) async {
+    if (_offlineFirst) {
+      return _offline(
+        () => OfflineTowerService.instance.routeCheck(
+          waypoints,
+          samplesPerLeg: samplesPerLeg,
+        ),
+      );
+    }
     final data = await _post('/api/route/check', {
       'waypoints': [
         for (final wp in waypoints) [wp[0], wp[1]],
@@ -191,5 +239,15 @@ class ApiService {
       for (final item in entries)
         TelemetryEntry.fromJson(item as Map<String, dynamic>),
     ];
+  }
+
+  static Future<T> _offline<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw ApiException('offline query failed: $e');
+    }
   }
 }

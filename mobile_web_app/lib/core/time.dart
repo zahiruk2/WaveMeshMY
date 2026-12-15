@@ -28,6 +28,15 @@ DateTime? toMyt(String? iso) {
 
 String _twoDigits(int value) => value.toString().padLeft(2, '0');
 
+String toMytIso(DateTime utc) {
+  final myt = utc.toUtc().add(_mytOffset);
+  return '${myt.year}-${_twoDigits(myt.month)}-${_twoDigits(myt.day)}'
+      'T${_twoDigits(myt.hour)}:${_twoDigits(myt.minute)}:'
+      '${_twoDigits(myt.second)}+08:00';
+}
+
+String nowMytIso() => toMytIso(DateTime.now().toUtc());
+
 String formatMyt(String? iso) {
   final myt = toMyt(iso);
   if (myt == null) return iso ?? '—';

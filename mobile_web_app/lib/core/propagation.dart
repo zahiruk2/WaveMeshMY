@@ -16,15 +16,69 @@ const mobileHeightM = 1.5;
 const strongThresholdDbm = -85;
 const fairThresholdDbm = -105;
 
+/// Effective rain-path length used when the caller has no distance context.
+const defaultRainPathKm = 5.0;
+
+/// ITU-R P.838 specific-attenuation coefficients for the Malaysian cellular
+/// bands (k in dB/km per (mm/h)^alpha), log-log interpolated from the
+/// P.838 horizontal/vertical polarization coefficient curves at each band
+/// centre: 700 MHz LTE Band 28, 900 MHz Band 8, 1800 MHz Band 3,
+/// 2600 MHz Band 7, and 3500 MHz 5G NR n78.
+class ItuRP838Band {
+  final int freqMhz;
+  final double kH;
+  final double aH;
+  final double kV;
+  final double aV;
+
+  const ItuRP838Band(this.freqMhz, this.kH, this.aH, this.kV, this.aV);
+}
+
+const ituRP838Bands = <ItuRP838Band>[
+  ItuRP838Band(700, 1.41e-5, 0.919, 1.68e-5, 0.813),
+  ItuRP838Band(900, 2.16e-5, 0.954, 2.57e-5, 0.846),
+  ItuRP838Band(1800, 7.05e-5, 1.051, 8.33e-5, 0.935),
+  ItuRP838Band(2600, 1.33e-4, 1.103, 1.56e-4, 0.983),
+  ItuRP838Band(3500, 2.20e-4, 1.144, 2.57e-4, 1.022),
+];
+
 enum WeatherCondition {
-  clear('Clear', '0 dB fade'),
-  moderateRain('Moderate Rain', '-1.5 to -4.5 dB'),
-  heavyMonsoon('Heavy Monsoon', '-4 to -11 dB');
+  clear('Clear', '0 mm/h · no rain fade', 0.0),
+  moderateRain('Moderate Rain', '15 mm/h · ITU-R P.838', 15.0),
+  heavyMonsoon('Heavy Monsoon', '65 mm/h · ITU-R P.838', 65.0);
 
   final String label;
   final String fadeHint;
+  final double rainMmPerHour;
 
-  const WeatherCondition(this.label, this.fadeHint);
+  const WeatherCondition(this.label, this.fadeHint, this.rainMmPerHour);
+}
+
+/// ITU-R P.838 specific attenuation gamma_R = k * R^alpha in dB/km for the
+/// rain rate [mm/h] at the given frequency, using the slant-45 average of
+/// the horizontal and vertical polarization coefficients.
+double rainSpecificAttenuationDbPerKm(double freqMhz, double rainMmPerHour) {
+  if (rainMmPerHour <= 0) return 0.0;
+  final k = _bandCoefficient(freqMhz, (b) => (b.kH + b.kV) / 2);
+  final alpha = _bandCoefficient(freqMhz, (b) => (b.aH + b.aV) / 2);
+  return k * math.pow(rainMmPerHour, alpha).toDouble();
+}
+
+double _bandCoefficient(double freqMhz, double Function(ItuRP838Band) pick) {
+  if (freqMhz <= ituRP838Bands.first.freqMhz) return pick(ituRP838Bands.first);
+  if (freqMhz >= ituRP838Bands.last.freqMhz) return pick(ituRP838Bands.last);
+  for (var i = 0; i + 1 < ituRP838Bands.length; i++) {
+    final lo = ituRP838Bands[i];
+    final hi = ituRP838Bands[i + 1];
+    if (freqMhz >= lo.freqMhz && freqMhz <= hi.freqMhz) {
+      final weight = _log10(freqMhz / lo.freqMhz) /
+          _log10(hi.freqMhz / lo.freqMhz);
+      final loValue = pick(lo);
+      final hiValue = pick(hi);
+      return loValue + (hiValue - loValue) * weight;
+    }
+  }
+  return pick(ituRP838Bands.last);
 }
 
 double haversineMeters(
@@ -70,19 +124,17 @@ double pathLossDb(
       slope * _log10(dKm);
 }
 
-double weatherAttenuationDb(WeatherCondition weather, double freqMhz) {
-  switch (weather) {
-    case WeatherCondition.clear:
-      return 0.0;
-    case WeatherCondition.moderateRain:
-      if (freqMhz >= 3000) return 4.5;
-      if (freqMhz >= 1500) return 3.0;
-      return 1.5;
-    case WeatherCondition.heavyMonsoon:
-      if (freqMhz >= 3000) return 11.0;
-      if (freqMhz >= 1500) return 7.5;
-      return 4.0;
-  }
+/// Total rain fade in dB: ITU-R P.838 specific attenuation (dB/km) times the
+/// effective path length. Defaults to [defaultRainPathKm] when the caller
+/// has no distance context; pass `pathKm` for per-link estimates.
+double weatherAttenuationDb(
+  WeatherCondition weather,
+  double freqMhz, {
+  double? pathKm,
+}) {
+  final gamma =
+      rainSpecificAttenuationDbPerKm(freqMhz, weather.rainMmPerHour);
+  return gamma * (pathKm ?? defaultRainPathKm);
 }
 
 int estimateRxDbm(
@@ -102,7 +154,11 @@ int estimateRsrpDbm(
 }) {
   return (txPowerDbm -
           pathLossDb(distanceM, freqMhz, hbM: hbM) -
-          weatherAttenuationDb(weather, freqMhz))
+          weatherAttenuationDb(
+            weather,
+            freqMhz,
+            pathKm: math.max(distanceM, 1.0) / 1000.0,
+          ))
       .round();
 }
 

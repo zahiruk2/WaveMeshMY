@@ -354,9 +354,13 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
       if (byCarrier.containsKey(signal.carrier)) continue;
       final radio = signal.radio ?? 'LTE';
       final freq = freqByRadio[radio] ?? 1800;
-      final rsrp =
-          (signal.estimatedRxDbm - weatherAttenuationDb(_weather, freq))
-              .round();
+      final rsrp = (signal.estimatedRxDbm -
+              weatherAttenuationDb(
+                _weather,
+                freq,
+                pathKm: signal.distanceM / 1000.0,
+              ))
+          .round();
       byCarrier[signal.carrier] = _CarrierMetric(
         carrier: signal.carrier,
         rsrpDbm: rsrp,
