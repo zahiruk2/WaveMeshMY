@@ -3,15 +3,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app import store
 from app.auth import require_admin
 from app.schemas import ReadingIn
-from app.services import jps_live
+from app.services import jps_service
 
 router = APIRouter(prefix="/api", tags=["jps"])
 
 
 @router.get("/jps/sync")
 async def jps_sync(force: bool = Query(False)) -> dict:
-    """Sync live JPS Public InfoBanjir water levels with seed fallback."""
-    return await jps_live.sync(force=force)
+    """Sync live JPS Public InfoBanjir water levels."""
+    return await jps_service.sync(force=force)
 
 
 @router.get("/flood/status")

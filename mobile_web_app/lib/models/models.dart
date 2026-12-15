@@ -462,6 +462,7 @@ class JpsStation {
   final String? state;
   final double? currentLevelM;
   final String? readTime;
+  final String? lastUpdated;
   final String? status;
 
   const JpsStation({
@@ -472,6 +473,7 @@ class JpsStation {
     this.state,
     this.currentLevelM,
     this.readTime,
+    this.lastUpdated,
     this.status,
   });
 
@@ -483,37 +485,51 @@ class JpsStation {
         state: json['state'] as String?,
         currentLevelM: (json['current_level_m'] as num?)?.toDouble(),
         readTime: json['read_time'] as String?,
+        lastUpdated: json['last_updated'] as String?,
         status: json['status'] as String?,
       );
 }
 
 class JpsSyncResult {
+  final String status;
   final String dataSource;
   final String syncedAt;
+  final String? lastUpdated;
   final bool cached;
-  final String? fallbackReason;
+  final String? unavailableReason;
   final List<JpsStation> stations;
 
   const JpsSyncResult({
+    required this.status,
     required this.dataSource,
     required this.syncedAt,
+    this.lastUpdated,
     this.cached = false,
-    this.fallbackReason,
+    this.unavailableReason,
     this.stations = const [],
   });
 
-  factory JpsSyncResult.fromJson(Map<String, dynamic> json) => JpsSyncResult(
-        dataSource: json['data_source'] as String? ?? 'seed_calibration',
-        syncedAt: json['synced_at'] as String? ?? '',
-        cached: json['cached'] as bool? ?? false,
-        fallbackReason: json['fallback_reason'] as String?,
-        stations: [
-          for (final s in (json['stations'] as List? ?? []))
-            JpsStation.fromJson(s as Map<String, dynamic>),
-        ],
-      );
+  factory JpsSyncResult.fromJson(Map<String, dynamic> json) {
+    final dataSource = json['data_source'] as String? ?? 'unavailable';
+    final status = json['status'] as String? ??
+        (dataSource == 'live_jps' ? 'live' : 'unavailable');
+    return JpsSyncResult(
+      status: status,
+      dataSource: dataSource,
+      syncedAt: json['synced_at'] as String? ?? '',
+      lastUpdated: json['last_updated'] as String?,
+      cached: json['cached'] as bool? ?? false,
+      unavailableReason: (json['unavailable_reason'] ?? json['fallback_reason'])
+          as String?,
+      stations: [
+        for (final s in (json['stations'] as List? ?? []))
+          JpsStation.fromJson(s as Map<String, dynamic>),
+      ],
+    );
+  }
 
-  bool get isLive => dataSource == 'live_jps';
+  bool get isLive => status == 'live' || dataSource == 'live_jps';
+  bool get isUnavailable => !isLive;
 }
 
 class GaugeDetail {

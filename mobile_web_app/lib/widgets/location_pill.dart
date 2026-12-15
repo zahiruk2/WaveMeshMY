@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants.dart';
@@ -9,28 +9,31 @@ import '../state/location_state.dart';
 import 'glass.dart';
 
 class LocationPill extends StatelessWidget {
-  const LocationPill({super.key});
+  final bool expand;
+
+  const LocationPill({super.key, this.expand = false});
 
   @override
   Widget build(BuildContext context) {
     final location = context.watch<LocationState>();
     final scheme = Theme.of(context).colorScheme;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: GlassCard(
-        borderRadius: BorderRadius.circular(999),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        onTap: () => showLocationPicker(context),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              location.isDetected ? Icons.my_location : Icons.location_on,
-              size: 16,
-              color: kEmeraldLight,
-            ),
-            const SizedBox(width: 8),
-            Text(
+    final icon = switch (location.source) {
+      LocationSource.detected => Icons.my_location_rounded,
+      LocationSource.pinned => Icons.push_pin_rounded,
+      LocationSource.district => Icons.search_rounded,
+    };
+    final pill = GlassCard(
+      borderRadius: BorderRadius.circular(999),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      onTap: () => showLocationPicker(context),
+      child: Row(
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          Icon(icon, size: 17, color: kEmeraldLight),
+          const SizedBox(width: 8),
+          Flexible(
+            fit: expand ? FlexFit.tight : FlexFit.loose,
+            child: Text(
               location.current.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -40,16 +43,18 @@ class LocationPill extends StatelessWidget {
                 color: scheme.onSurface,
               ),
             ),
-            const SizedBox(width: 6),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 18,
-              color: scheme.onSurfaceVariant,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 6),
+          Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 18,
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
       ),
     );
+    if (expand) return pill;
+    return Align(alignment: Alignment.centerLeft, child: pill);
   }
 }
 
@@ -63,15 +68,38 @@ Future<void> showLocationPicker(BuildContext context) {
   );
 }
 
-class _LocationSheet extends StatelessWidget {
+class _LocationSheet extends StatefulWidget {
   const _LocationSheet();
+
+  @override
+  State<_LocationSheet> createState() => _LocationSheetState();
+}
+
+class _LocationSheetState extends State<_LocationSheet> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final location = context.watch<LocationState>();
     final scheme = Theme.of(context).colorScheme;
+    final q = _query.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? areaLocations
+        : [
+            for (final area in areaLocations)
+              if (area.district.toLowerCase().contains(q) ||
+                  area.state.toLowerCase().contains(q))
+                area,
+          ];
     final states = <String, List<AreaLocation>>{};
-    for (final area in areaLocations) {
+    for (final area in filtered) {
       states.putIfAbsent(area.state, () => []).add(area);
     }
     return ClipRRect(
@@ -84,8 +112,8 @@ class _LocationSheet extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: Theme.of(context).brightness == Brightness.light
-                ? Colors.white.withValues(alpha: 0.82)
-                : const Color(0xFF101D33).withValues(alpha: 0.88),
+                ? Colors.white.withValues(alpha: 0.90)
+                : const Color(0xFF101D33).withValues(alpha: 0.92),
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(28),
             ),
@@ -117,23 +145,32 @@ class _LocationSheet extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Text(
-                    'Location',
+                    'Search or jump to an area',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 12),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Text(
-                    'WaveMeshMY focuses on your area — flood advisories, '
-                    'signal health and nearby towers.',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: scheme.onSurfaceVariant,
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: InputDecoration(
+                      hintText: 'Search Malaysian district or state…',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _query.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              },
+                            )
+                          : null,
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: SizedBox(
@@ -152,8 +189,10 @@ class _LocationSheet extends StatelessWidget {
                       label: const Text('Use My Current Location'),
                       onPressed: location.locating
                           ? null
-                          : () =>
-                              context.read<LocationState>().detect(),
+                          : () async {
+                              await context.read<LocationState>().detect();
+                              if (context.mounted) Navigator.of(context).pop();
+                            },
                     ),
                   ),
                 ),
@@ -172,7 +211,7 @@ class _LocationSheet extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Text(
-                    'OR PICK A DISTRICT',
+                    'MALAYSIA DISTRICTS',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -182,52 +221,70 @@ class _LocationSheet extends StatelessWidget {
                   ),
                 ),
                 Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.only(bottom: 12),
-                    children: [
-                      for (final entry in states.entries) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-                          child: Text(
-                            entry.key,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: kEmeraldLight,
+                  child: states.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Center(
+                            child: Text(
+                              'No matching districts. Tap anywhere on the map to drop a pin.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: scheme.onSurfaceVariant),
                             ),
                           ),
+                        )
+                      : ListView(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.only(bottom: 12),
+                          children: [
+                            for (final entry in states.entries) ...[
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                                child: Text(
+                                  entry.key,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: kEmeraldLight,
+                                  ),
+                                ),
+                              ),
+                              for (final area in entry.value)
+                                ListTile(
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                  ),
+                                  leading: Icon(
+                                    Icons.location_on_outlined,
+                                    size: 20,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                  title: Text(area.district),
+                                  trailing:
+                                      location.current.district == area.district
+                                          ? const Icon(
+                                              Icons.check_rounded,
+                                              color: kEmeraldLight,
+                                              size: 20,
+                                            )
+                                          : null,
+                                  onTap: () {
+                                    context
+                                        .read<LocationState>()
+                                        .selectDistrict(area);
+                                    Navigator.of(context).pop();
+                                  },
+                                ),
+                            ],
+                          ],
                         ),
-                        for (final area in entry.value)
-                          ListTile(
-                            dense: true,
-                            contentPadding:
-                                const EdgeInsets.symmetric(horizontal: 20),
-                            leading: Icon(
-                              Icons.location_on_outlined,
-                              size: 20,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                            title: Text(area.district),
-                            trailing: location.current.district == area.district
-                                ? const Icon(Icons.check_rounded,
-                                    color: kEmeraldLight, size: 20)
-                                : null,
-                            onTap: () {
-                              context.read<LocationState>().selectDistrict(area);
-                              Navigator.of(context).pop();
-                            },
-                          ),
-                      ],
-                    ],
-                  ),
                 ),
               ],
             ),
           ),
         ),
       ),
-     );
+    );
   }
 }
-

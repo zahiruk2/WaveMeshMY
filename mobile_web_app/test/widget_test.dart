@@ -1,75 +1,56 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 
 import 'package:wavemesh_my/app.dart';
-import 'package:wavemesh_my/state/app_state.dart';
-import 'package:wavemesh_my/widgets/whats_new.dart';
 
 void main() {
-  testWidgets('Guest overview renders local area without authentication', (
-    WidgetTester tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1600));
-    await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => AppState(),
-        child: const WaveMeshApp(),
-      ),
-    );
-    await tester.pump();
-    expect(find.text('WaveMeshMY'), findsWidgets);
+  testWidgets('Boots directly into map-first consumer UX without demo/admin UI',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 932));
+    await tester.pumpWidget(const WaveMeshApp());
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Demo'), findsNothing);
+    expect(find.textContaining('Consumer Demo'), findsNothing);
+    expect(find.textContaining('Sign in'), findsNothing);
+
     expect(find.text('Skudai, Johor'), findsOneWidget);
-    expect(find.text('Check Signal Strength (Consumer Demo)'), findsOneWidget);
-    expect(find.text('Sign in for consumer tools or admin console'),
-        findsOneWidget);
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Maxis'), findsOneWidget);
+    expect(find.text('CelcomDigi'), findsOneWidget);
+    expect(find.text('U Mobile'), findsOneWidget);
+    expect(find.text('Unifi'), findsOneWidget);
+    expect(find.text('Yes'), findsOneWidget);
+
+    expect(find.text('Map'), findsOneWidget);
+    expect(find.text('Live Signal'), findsWidgets);
+    expect(find.text('Route'), findsOneWidget);
+
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('v1.2 badge opens the What\'s New changelog sheet', (
+  testWidgets('Weather selector and bottom nav tabs respond to taps', (
     WidgetTester tester,
   ) async {
-    final appState = AppState();
-    await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: appState,
-        child: const WaveMeshApp(),
-      ),
-    );
-    await tester.pump();
-    expect(find.text('v1.2'), findsOneWidget);
-    await tester.tap(find.byType(WhatsNewBadge));
-    await tester.pumpAndSettle();
-    expect(find.text("What's New"), findsOneWidget);
-    expect(find.textContaining('Nationwide OpenCelliD Coverage Engine'), findsOneWidget);
-    expect(find.textContaining('96,696 nationwide cells'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.textContaining('Monsoon Connectivity Baseline'),
-      300,
-      scrollable: find.byType(Scrollable).last,
-    );
-    expect(find.textContaining('207 MCC 502 towers'), findsOneWidget);
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pumpAndSettle();
-    expect(find.text("What's New"), findsNothing);
-  });
+    await tester.binding.setSurfaceSize(const Size(430, 932));
+    await tester.pumpWidget(const WaveMeshApp());
+    await tester.pump(const Duration(milliseconds: 200));
 
-  testWidgets('Consumer demo button unlocks consumer shell without auth', (
-    WidgetTester tester,
-  ) async {
-    final appState = AppState();
-    await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: appState,
-        child: const WaveMeshApp(),
-      ),
-    );
-    await tester.pump();
-    appState.enterDemoConsumer();
-    await tester.pumpAndSettle();
-    expect(find.text('Demo'), findsOneWidget);
-    expect(find.text('Check a place'), findsOneWidget);
-    expect(find.text('My signal'), findsOneWidget);
+    expect(find.text('Clear'), findsOneWidget);
+    expect(find.text('Moderate Rain'), findsOneWidget);
+    expect(find.text('Heavy Monsoon'), findsOneWidget);
+
+    await tester.tap(find.text('Heavy Monsoon'));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    await tester.tap(find.text('Live Signal').last);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.textContaining('Android'), findsWidgets);
+
+    await tester.tap(find.text('Route'));
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Check a route'), findsOneWidget);
+
+    await tester.binding.setSurfaceSize(null);
   });
 }

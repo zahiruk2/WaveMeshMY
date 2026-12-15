@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/constants.dart';
@@ -81,9 +81,11 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-      children: [
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
+        children: [
         Text('Check a route', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 4),
         Text(
@@ -147,6 +149,7 @@ class _RouteCheckerScreenState extends State<RouteCheckerScreen> {
               ),
         ],
       ],
+      ),
     );
   }
 

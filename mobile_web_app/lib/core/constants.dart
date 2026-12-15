@@ -1,21 +1,19 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 class AppConfig {
   static const backendUrl = String.fromEnvironment(
     'BACKEND_URL',
     defaultValue: 'http://localhost:8000',
   );
-  static const supabaseUrl = String.fromEnvironment(
-    'SUPABASE_URL',
-    defaultValue: '',
-  );
-  static const supabaseAnonKey = String.fromEnvironment(
-    'SUPABASE_ANON_KEY',
-    defaultValue: '',
-  );
-  static const bool supabaseEnabled =
-      supabaseUrl != '' && supabaseAnonKey != '';
 }
+
+const majorCarriers = [
+  'Maxis',
+  'CelcomDigi',
+  'U Mobile',
+  'Unifi',
+  'Yes',
+];
 
 const carrierByMnc = <int, String>{
   12: 'Maxis',

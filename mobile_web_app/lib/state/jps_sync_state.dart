@@ -3,9 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 
-/// Shared live JPS Public InfoBanjir sync state: exposes the latest
-/// data_source ("live_jps" or "seed_calibration") so flood cards can badge
-/// themselves, and backs the manual refresh button.
+/// Shared live JPS Public InfoBanjir sync state.
 class JpsSyncState extends ChangeNotifier {
   JpsSyncResult? _last;
   bool _syncing = false;
@@ -18,9 +16,17 @@ class JpsSyncState extends ChangeNotifier {
 
   String? get error => _error;
 
-  String get dataSource => _last?.dataSource ?? 'seed_calibration';
+  String get status => _last?.status ?? 'unavailable';
+
+  String get dataSource => _last?.dataSource ?? 'unavailable';
+
+  String? get lastUpdated => _last?.lastUpdated;
+
+  String? get unavailableReason => _last?.unavailableReason ?? _error;
 
   bool get isLive => _last?.isLive ?? false;
+
+  bool get isUnavailable => !isLive;
 
   Future<void> ensureSynced() async {
     if (_last != null || _syncing) return;

@@ -1,9 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 
-/// Honest metadata pill so users and judges can tell whether a reading is
-/// live telemetry or a calibrated monsoon test scenario.
+/// Honest metadata pill showing whether a reading comes from live telemetry
+/// or if the live upstream feed is currently unavailable.
 class SourcePill extends StatelessWidget {
   final String source;
   final bool live;
@@ -11,7 +11,9 @@ class SourcePill extends StatelessWidget {
   const SourcePill({super.key, required this.source, this.live = false});
 
   const SourcePill.jps({super.key, String? dataSource})
-      : source = dataSource == 'live_jps' ? 'Live JPS InfoBanjir' : 'JPS Calibration Seed',
+      : source = dataSource == 'live_jps'
+            ? 'Live JPS InfoBanjir'
+            : 'JPS InfoBanjir Unavailable',
         live = dataSource == 'live_jps';
 
   @override
@@ -53,7 +55,7 @@ class SourcePill extends StatelessWidget {
               ),
             )
           else
-            Icon(Icons.dataset_outlined, size: 11, color: foreground),
+            Icon(Icons.cloud_off_rounded, size: 11, color: foreground),
           const SizedBox(width: 4),
           Flexible(
             child: Text(

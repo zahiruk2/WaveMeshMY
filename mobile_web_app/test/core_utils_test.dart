@@ -58,6 +58,39 @@ void main() {
       expect(tierForDbm(-105), 'Fair');
       expect(tierForDbm(-106), 'Dead Zone');
     });
+
+    test('weather attenuation reduces RSRP and throughput under monsoon rain', () {
+      final clearDbm = estimateRsrpDbm(
+        600,
+        1800,
+        weather: WeatherCondition.clear,
+      );
+      final rainDbm = estimateRsrpDbm(
+        600,
+        1800,
+        weather: WeatherCondition.moderateRain,
+      );
+      final monsoonDbm = estimateRsrpDbm(
+        600,
+        1800,
+        weather: WeatherCondition.heavyMonsoon,
+      );
+      expect(clearDbm, greaterThan(rainDbm));
+      expect(rainDbm, greaterThan(monsoonDbm));
+
+      final clearMbps = estimateThroughputMbps(
+        clearDbm,
+        radio: 'LTE',
+        weather: WeatherCondition.clear,
+      );
+      final monsoonMbps = estimateThroughputMbps(
+        monsoonDbm,
+        radio: 'LTE',
+        weather: WeatherCondition.heavyMonsoon,
+      );
+      expect(clearMbps, greaterThan(monsoonMbps));
+      expect(estimateThroughputMbps(-125, radio: 'LTE'), 0.0);
+    });
   });
 
   group('formatMyt', () {

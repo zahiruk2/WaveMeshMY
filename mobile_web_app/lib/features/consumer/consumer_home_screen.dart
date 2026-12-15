@@ -1,11 +1,25 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/constants.dart';
+import '../../core/propagation.dart';
 import '../../core/theme.dart';
-import '../../state/app_state.dart';
+import '../../models/models.dart';
+import '../../services/api_service.dart';
+import '../../state/location_state.dart';
+import '../../widgets/carrier_pill.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/jps_refresh_button.dart';
+import '../../widgets/local_area_summary.dart';
+import '../../widgets/location_pill.dart';
+import '../../widgets/signal_tier_badge.dart';
+import '../../widgets/tower_map.dart';
 import 'route_checker_screen.dart';
-import 'signal_checker_screen.dart';
 import 'telemetry_logger_screen.dart';
 
 class ConsumerHomeScreen extends StatefulWidget {
@@ -20,53 +34,747 @@ class _ConsumerHomeScreenState extends State<ConsumerHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appState = context.watch<AppState>();
-    final isDemo = appState.email == null;
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 16,
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(
-                'WaveMeshMY',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+      extendBody: true,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: IndexedStack(
+              index: _tab,
+              children: const [
+                _MapExplorerTab(),
+                TelemetryLoggerScreen(),
+                RouteCheckerScreen(),
+              ],
             ),
-            const SizedBox(width: 8),
-            if (isDemo) const DemoPill(),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: isDemo ? 'Exit demo' : 'Sign out',
-            onPressed: () => context.read<AppState>().signOut(),
           ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: SegmentedTabs(
-                labels: const ['Check a place', 'My signal', 'Check a route'],
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12,
+            child: SafeArea(
+              top: false,
+              child: _FloatingBottomNav(
                 index: _tab,
                 onChanged: (index) => setState(() => _tab = index),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FloatingBottomNav extends StatelessWidget {
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  const _FloatingBottomNav({
+    required this.index,
+    required this.onChanged,
+  });
+
+  static const _items = [
+    (label: 'Map', icon: Icons.map_rounded),
+    (label: 'Live Signal', icon: Icons.sensors_rounded),
+    (label: 'Route', icon: Icons.route_rounded),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    final scheme = Theme.of(context).colorScheme;
+    return GlassCard(
+      borderRadius: BorderRadius.circular(999),
+      padding: const EdgeInsets.all(5),
+      blurSigma: 22,
+      child: Row(
+        children: [
+          for (var i = 0; i < _items.length; i++)
             Expanded(
-              child: IndexedStack(
-                index: _tab,
-                children: const [
-                  SignalCheckerScreen(),
-                  TelemetryLoggerScreen(),
-                  RouteCheckerScreen(),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  decoration: BoxDecoration(
+                    color: i == index
+                        ? (light
+                            ? kEmerald.withValues(alpha: 0.16)
+                            : Colors.white.withValues(alpha: 0.16))
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                    border: i == index
+                        ? Border.all(color: kEmerald.withValues(alpha: 0.45))
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        _items[i].icon,
+                        size: 18,
+                        color: i == index
+                            ? kEmeraldLight
+                            : scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          _items[i].label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight:
+                                i == index ? FontWeight.w800 : FontWeight.w600,
+                            color: i == index
+                                ? kEmeraldLight
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CarrierMetric {
+  final String carrier;
+  final int rsrpDbm;
+  final double throughputMbps;
+  final double distanceM;
+  final String tier;
+  final String radioLabel;
+
+  const _CarrierMetric({
+    required this.carrier,
+    required this.rsrpDbm,
+    required this.throughputMbps,
+    required this.distanceM,
+    required this.tier,
+    required this.radioLabel,
+  });
+
+  String get distanceLabel => distanceM >= 1000
+      ? '${(distanceM / 1000).toStringAsFixed(1)} km'
+      : '${distanceM.round()} m';
+}
+
+class _MapExplorerTab extends StatefulWidget {
+  const _MapExplorerTab();
+
+  @override
+  State<_MapExplorerTab> createState() => _MapExplorerTabState();
+}
+
+class _MapExplorerTabState extends State<_MapExplorerTab>
+    with TickerProviderStateMixin {
+  final MapController _mapController = MapController();
+  late final AnimationController _cameraAnim;
+  LocationState? _locationState;
+
+  LatLng _pinnedPoint = LatLng(fallbackLocation.lat, fallbackLocation.lon);
+  bool _suppressNextLocationSync = false;
+  String? _selectedCarrier;
+  WeatherCondition _weather = WeatherCondition.clear;
+
+  List<MapTower> _towers = const [];
+  List<CarrierSignal>? _signalResults;
+  bool _loading = false;
+  String? _error;
+
+  LatLng _animStart = LatLng(fallbackLocation.lat, fallbackLocation.lon);
+  LatLng _animEnd = LatLng(fallbackLocation.lat, fallbackLocation.lon);
+  double _zoomStart = 13.5;
+  double _zoomEnd = 13.5;
+
+  @override
+  void initState() {
+    super.initState();
+    _cameraAnim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    )..addListener(_onCameraTick);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final location = context.read<LocationState>();
+    if (_locationState != location) {
+      _locationState?.removeListener(_onLocationStateChanged);
+      _locationState = location;
+      location.addListener(_onLocationStateChanged);
+      _pinnedPoint = LatLng(location.current.lat, location.current.lon);
+      _loadForPoint(_pinnedPoint);
+    }
+  }
+
+  @override
+  void dispose() {
+    _locationState?.removeListener(_onLocationStateChanged);
+    _cameraAnim.dispose();
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  void _onCameraTick() {
+    final t = Curves.easeOutCubic.transform(_cameraAnim.value);
+    final lat = _animStart.latitude +
+        (_animEnd.latitude - _animStart.latitude) * t;
+    final lon = _animStart.longitude +
+        (_animEnd.longitude - _animStart.longitude) * t;
+    final zoom = _zoomStart + (_zoomEnd - _zoomStart) * t;
+    try {
+      _mapController.move(LatLng(lat, lon), zoom);
+    } catch (_) {
+      // MapController may not be attached yet during widget tests.
+    }
+  }
+
+  void _animateCameraTo(LatLng dest, {double? targetZoom}) {
+    LatLng currentCenter = _pinnedPoint;
+    double currentZoom = 13.5;
+    try {
+      currentCenter = _mapController.camera.center;
+      currentZoom = _mapController.camera.zoom;
+    } catch (_) {}
+    _animStart = currentCenter;
+    _animEnd = dest;
+    _zoomStart = currentZoom;
+    _zoomEnd = targetZoom ?? math.max(currentZoom, 13.5);
+    _cameraAnim.forward(from: 0);
+  }
+
+  void _onLocationStateChanged() {
+    if (!mounted) return;
+    if (_suppressNextLocationSync) {
+      _suppressNextLocationSync = false;
+      return;
+    }
+    final loc = _locationState?.current;
+    if (loc == null) return;
+    final next = LatLng(loc.lat, loc.lon);
+    setState(() => _pinnedPoint = next);
+    _animateCameraTo(next, targetZoom: 13.5);
+    _loadForPoint(next);
+  }
+
+  void _onMapTap(LatLng point) {
+    setState(() => _pinnedPoint = point);
+    _suppressNextLocationSync = true;
+    context
+        .read<LocationState>()
+        .selectCoordinates(point.latitude, point.longitude);
+    _animateCameraTo(point);
+    _loadForPoint(point);
+  }
+
+  Future<void> _loadForPoint(LatLng point) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final bboxFuture = ApiService.towersBBox(
+        point.latitude - 0.045,
+        point.longitude - 0.045,
+        point.latitude + 0.045,
+        point.longitude + 0.045,
+        limit: 300,
+      );
+      final signalFuture =
+          ApiService.signalCheck(point.latitude, point.longitude);
+      final results = await Future.wait([bboxFuture, signalFuture]);
+      if (!mounted) return;
+      final bbox = results[0] as TowerBboxResult;
+      final signals = results[1] as List<CarrierSignal>;
+      setState(() {
+        _towers = bbox.towers;
+        _signalResults = signals;
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  List<MapTower> get _visibleTowers {
+    final carrier = _selectedCarrier;
+    if (carrier == null) return _towers;
+    return [
+      for (final t in _towers)
+        if (t.carrier == carrier) t,
+    ];
+  }
+
+  List<_CarrierMetric> _computeMetrics() {
+    final byCarrier = <String, _CarrierMetric>{};
+    for (final tower in _towers) {
+      if (!majorCarriers.contains(tower.carrier)) continue;
+      final dist = haversineMeters(
+        _pinnedPoint.latitude,
+        _pinnedPoint.longitude,
+        tower.lat,
+        tower.lon,
+      );
+      final freq = (tower.freqMhz ?? 1800).toDouble();
+      final rsrp = estimateRsrpDbm(dist, freq, weather: _weather);
+      final existing = byCarrier[tower.carrier];
+      if (existing == null || rsrp > existing.rsrpDbm) {
+        byCarrier[tower.carrier] = _CarrierMetric(
+          carrier: tower.carrier,
+          rsrpDbm: rsrp,
+          throughputMbps: estimateThroughputMbps(
+            rsrp,
+            radio: tower.radio,
+            weather: _weather,
+          ),
+          distanceM: dist,
+          tier: tierForDbm(rsrp),
+          radioLabel: tower.generation.isNotEmpty
+              ? '${tower.generation} ${tower.radio}'
+              : tower.radio,
+        );
+      }
+    }
+
+    for (final signal in (_signalResults ?? const <CarrierSignal>[])) {
+      if (byCarrier.containsKey(signal.carrier)) continue;
+      final radio = signal.radio ?? 'LTE';
+      final freq = freqByRadio[radio] ?? 1800;
+      final rsrp =
+          (signal.estimatedRxDbm - weatherAttenuationDb(_weather, freq))
+              .round();
+      byCarrier[signal.carrier] = _CarrierMetric(
+        carrier: signal.carrier,
+        rsrpDbm: rsrp,
+        throughputMbps: estimateThroughputMbps(
+          rsrp,
+          radio: radio,
+          weather: _weather,
+        ),
+        distanceM: signal.distanceM,
+        tier: tierForDbm(rsrp),
+        radioLabel: radio,
+      );
+    }
+
+    final list = byCarrier.values.toList()
+      ..sort((a, b) => b.rsrpDbm.compareTo(a.rsrpDbm));
+    return list;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final location = context.watch<LocationState>();
+    final scheme = Theme.of(context).colorScheme;
+    final light = Theme.of(context).brightness == Brightness.light;
+    final metrics = _computeMetrics();
+    final filteredMetrics = _selectedCarrier == null
+        ? metrics
+        : metrics.where((m) => m.carrier == _selectedCarrier).toList();
+    final hero = filteredMetrics.isNotEmpty
+        ? filteredMetrics.first
+        : (metrics.isNotEmpty ? metrics.first : null);
+    final visibleTowers = _visibleTowers;
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: InteractiveTowerMap(
+            fullScreen: true,
+            mapController: _mapController,
+            centerLat: _pinnedPoint.latitude,
+            centerLon: _pinnedPoint.longitude,
+            initialZoom: 13.5,
+            towers: visibleTowers,
+            droppedPin: _pinnedPoint,
+            referencePoint: location.isDetected
+                ? LatLng(location.current.lat, location.current.lon)
+                : null,
+            weather: _weather,
+            onMapTap: _onMapTap,
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(child: LocationPill(expand: true)),
+                      const SizedBox(width: 8),
+                      const JpsRefreshButton(),
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: 'Detect GPS location',
+                        child: GlassCard(
+                          borderRadius: BorderRadius.circular(999),
+                          padding: const EdgeInsets.all(10),
+                          onTap: location.locating
+                              ? null
+                              : () => context.read<LocationState>().detect(),
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: location.locating
+                                ? const CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: kEmeraldLight,
+                                  )
+                                : const Icon(
+                                    Icons.my_location_rounded,
+                                    size: 18,
+                                    color: kEmeraldLight,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _carrierFilterRow(context),
+                  if (_loading)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: const LinearProgressIndicator(minHeight: 3),
+                      ),
+                    ),
                 ],
+              ),
+            ),
+          ),
+        ),
+        DraggableScrollableSheet(
+          initialChildSize: 0.30,
+          minChildSize: 0.17,
+          maxChildSize: 0.80,
+          snap: true,
+          snapSizes: const [0.17, 0.34, 0.80],
+          builder: (context, scrollController) {
+            return ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: light
+                        ? Colors.white.withValues(alpha: 0.88)
+                        : const Color(0xFF101D33).withValues(alpha: 0.90),
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(28)),
+                    border: Border(
+                      top: BorderSide(
+                        color: light
+                            ? Colors.white.withValues(alpha: 0.95)
+                            : Colors.white.withValues(alpha: 0.14),
+                      ),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.12),
+                        blurRadius: 18,
+                        offset: const Offset(0, -4),
+                      ),
+                    ],
+                  ),
+                  child: ListView(
+                    controller: scrollController,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 112),
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: scheme.onSurfaceVariant
+                                .withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      if (hero != null)
+                        _heroVerdict(
+                          context,
+                          hero,
+                          visibleTowers.length,
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            _loading
+                                ? 'Loading nearby MCC 502 towers…'
+                                : 'Tap anywhere on the map to drop a pin and estimate RSRP & throughput.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      _weatherSelector(context),
+                      if (_error != null) ...[
+                        const SizedBox(height: 12),
+                        _errorBanner(context),
+                      ],
+                      if (filteredMetrics.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          'CARRIER ESTIMATES AT PIN',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        for (final metric in filteredMetrics)
+                          _carrierMetricTile(context, metric),
+                      ],
+                      const SizedBox(height: 12),
+                      const LocalAreaSummary(),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Pin: ${_pinnedPoint.latitude.toStringAsFixed(4)}, '
+                        '${_pinnedPoint.longitude.toStringAsFixed(4)} · '
+                        '${visibleTowers.length} MCC 502 towers in view · © OpenStreetMap',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _carrierFilterRow(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final light = Theme.of(context).brightness == Brightness.light;
+    final options = <String?>[null, ...majorCarriers];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final carrier in options)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: GestureDetector(
+                onTap: () => setState(() => _selectedCarrier = carrier),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _selectedCarrier == carrier
+                        ? (carrier == null
+                            ? kEmerald
+                            : carrierColor(carrier))
+                        : (light
+                            ? Colors.white.withValues(alpha: 0.85)
+                            : const Color(0xFF152238).withValues(alpha: 0.85)),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: _selectedCarrier == carrier
+                          ? Colors.transparent
+                          : scheme.outline.withValues(alpha: 0.5),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (carrier != null) ...[
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _selectedCarrier == carrier
+                                ? Colors.white
+                                : carrierColor(carrier),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        carrier ?? 'All',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: _selectedCarrier == carrier
+                              ? Colors.white
+                              : scheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heroVerdict(
+    BuildContext context,
+    _CarrierMetric hero,
+    int towerCount,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    hero.carrier,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: carrierColor(hero.carrier),
+                        ),
+                  ),
+                  const SizedBox(width: 8),
+                  TierBadge(tier: hero.tier),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${hero.rsrpDbm} dBm · ~${hero.throughputMbps.toStringAsFixed(1)} Mbps · ${hero.distanceLabel} away',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '$towerCount towers visible · ${_weather.label} (${_weather.fadeHint})',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _weatherSelector(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'WEATHER PROPAGATION MODEL',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            for (var i = 0; i < WeatherCondition.values.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: _weatherChip(context, WeatherCondition.values[i]),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _weatherChip(BuildContext context, WeatherCondition condition) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = _weather == condition;
+    final icon = switch (condition) {
+      WeatherCondition.clear => Icons.wb_sunny_outlined,
+      WeatherCondition.moderateRain => Icons.grain_rounded,
+      WeatherCondition.heavyMonsoon => Icons.thunderstorm_rounded,
+    };
+    return GestureDetector(
+      onTap: () => setState(() => _weather = condition),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected
+              ? kEmerald.withValues(alpha: 0.16)
+              : scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected
+                ? kEmerald.withValues(alpha: 0.55)
+                : scheme.outline.withValues(alpha: 0.5),
+          ),
+        ),
+        child: Column(
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: selected ? kEmeraldLight : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 3),
+            Text(
+              condition.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected ? kEmeraldLight : scheme.onSurface,
               ),
             ),
           ],
@@ -74,31 +782,68 @@ class _ConsumerHomeScreenState extends State<ConsumerHomeScreen> {
       ),
     );
   }
-}
 
-class DemoPill extends StatelessWidget {
-  const DemoPill({super.key});
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _carrierMetricTile(BuildContext context, _CarrierMetric metric) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: kEmerald.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: kEmerald.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        'Demo',
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.4,
-          color: scheme.brightness == Brightness.light
-              ? kEmeraldLight
-              : const Color(0xFF34D399),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        onTap: () => setState(() {
+          _selectedCarrier =
+              _selectedCarrier == metric.carrier ? null : metric.carrier;
+        }),
+        child: Row(
+          children: [
+            CarrierPill(carrier: metric.carrier),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${metric.rsrpDbm} dBm · ~${metric.throughputMbps.toStringAsFixed(1)} Mbps',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  Text(
+                    '${metric.radioLabel} · ${metric.distanceLabel}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TierBadge(tier: metric.tier),
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _errorBanner(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GlassCard(
+      padding: const EdgeInsets.all(12),
+      fill: scheme.error.withValues(alpha: 0.10),
+      border: scheme.error.withValues(alpha: 0.35),
+      child: Row(
+        children: [
+          const Icon(Icons.wifi_off_rounded, color: kCrimson, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('$_error', style: const TextStyle(fontSize: 12.5)),
+          ),
+          TextButton(
+            onPressed: _loading ? null : () => _loadForPoint(_pinnedPoint),
+            child: const Text('Retry'),
+          ),
+        ],
       ),
     );
   }

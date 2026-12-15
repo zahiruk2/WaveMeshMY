@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:wavemesh_my/models/models.dart';
@@ -6,10 +6,12 @@ import 'package:wavemesh_my/widgets/source_pill.dart';
 
 void main() {
   group('JpsSyncResult', () {
-    test('parses a live JPS payload', () {
+    test('parses a live JPS payload with real last_updated', () {
       final result = JpsSyncResult.fromJson({
+        'status': 'live',
         'data_source': 'live_jps',
         'synced_at': '2026-12-08T23:10:00+08:00',
+        'last_updated': '2026-12-08T23:00:00+08:00',
         'cached': false,
         'stations': [
           {
@@ -20,35 +22,41 @@ void main() {
             'state': 'Johor',
             'current_level_m': 14.12,
             'read_time': '2026-12-08T23:00:00+08:00',
+            'last_updated': '2026-12-08T23:00:00+08:00',
             'status': 'normal',
           },
         ],
       });
       expect(result.isLive, isTrue);
+      expect(result.isUnavailable, isFalse);
       expect(result.dataSource, 'live_jps');
+      expect(result.lastUpdated, '2026-12-08T23:00:00+08:00');
       expect(result.stations, hasLength(1));
       expect(result.stations.single.stationCode, 'JPS-SKU-01');
       expect(result.stations.single.currentLevelM, 14.12);
     });
 
-    test('parses a seed calibration fallback payload', () {
+    test('parses an explicit unavailable payload without fake stations', () {
       final result = JpsSyncResult.fromJson({
-        'data_source': 'seed_calibration',
+        'status': 'unavailable',
+        'data_source': 'unavailable',
         'synced_at': '2026-12-08T23:10:00+08:00',
-        'fallback_reason': 'live InfoBanjir sync failed (timeout)',
-        'stations': [
-          {'station_code': 'JPS-SKU-01', 'current_level_m': 2.65},
-        ],
+        'last_updated': null,
+        'unavailable_reason': 'live InfoBanjir sync unavailable (timeout)',
+        'stations': [],
       });
       expect(result.isLive, isFalse);
-      expect(result.fallbackReason, contains('timeout'));
-      expect(result.stations.single.currentLevelM, 2.65);
+      expect(result.isUnavailable, isTrue);
+      expect(result.lastUpdated, isNull);
+      expect(result.unavailableReason, contains('timeout'));
+      expect(result.stations, isEmpty);
     });
 
-    test('defaults to calibration seed when fields are missing', () {
+    test('defaults to unavailable when fields are missing', () {
       final result = JpsSyncResult.fromJson({});
-      expect(result.dataSource, 'seed_calibration');
+      expect(result.dataSource, 'unavailable');
       expect(result.isLive, isFalse);
+      expect(result.isUnavailable, isTrue);
       expect(result.stations, isEmpty);
       expect(result.cached, isFalse);
     });
@@ -69,22 +77,21 @@ void main() {
         (tester) async {
       await pumpPill(tester, 'live_jps');
       expect(find.text('Source: Live JPS InfoBanjir'), findsOneWidget);
-      expect(find.text('Source: JPS Calibration Seed'), findsNothing);
-      expect(find.byIcon(Icons.dataset_outlined), findsNothing);
+      expect(find.text('Source: JPS InfoBanjir Unavailable'), findsNothing);
+      expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
     });
 
-    testWidgets('fallback data source shows calibration seed label',
+    testWidgets('unavailable data source shows explicit unavailable label',
         (tester) async {
-      await pumpPill(tester, 'seed_calibration');
-      expect(find.text('Source: JPS Calibration Seed'), findsOneWidget);
+      await pumpPill(tester, 'unavailable');
+      expect(find.text('Source: JPS InfoBanjir Unavailable'), findsOneWidget);
       expect(find.text('Source: Live JPS InfoBanjir'), findsNothing);
-      expect(find.byIcon(Icons.dataset_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
     });
 
-    testWidgets('unknown data source defaults to calibration seed',
-        (tester) async {
+    testWidgets('unknown data source defaults to unavailable', (tester) async {
       await pumpPill(tester, null);
-      expect(find.text('Source: JPS Calibration Seed'), findsOneWidget);
+      expect(find.text('Source: JPS InfoBanjir Unavailable'), findsOneWidget);
     });
   });
 }

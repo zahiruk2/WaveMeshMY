@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../core/constants.dart';
 import '../services/location_service.dart';
 
-enum LocationSource { detected, district }
+enum LocationSource { detected, district, pinned }
 
 class LocationState extends ChangeNotifier {
   AreaLocation _current = fallbackLocation;
@@ -18,6 +18,8 @@ class LocationState extends ChangeNotifier {
   LocationSource get source => _source;
 
   bool get isDetected => _source == LocationSource.detected;
+
+  bool get isPinned => _source == LocationSource.pinned;
 
   bool get locating => _locating;
 
@@ -47,7 +49,23 @@ class LocationState extends ChangeNotifier {
     notifyListeners();
   }
 
-  AreaLocation _snapToArea(double lat, double lon) {
+  void selectCoordinates(double lat, double lon) {
+    _current = _snapToArea(
+      lat,
+      lon,
+      fallbackLabel:
+          'Pinned (${lat.toStringAsFixed(4)}, ${lon.toStringAsFixed(4)})',
+    );
+    _source = LocationSource.pinned;
+    _notice = null;
+    notifyListeners();
+  }
+
+  AreaLocation _snapToArea(
+    double lat,
+    double lon, {
+    String fallbackLabel = 'Current location',
+  }) {
     AreaLocation? nearest;
     var nearestKm = double.infinity;
     for (final area in areaLocations) {
@@ -60,7 +78,7 @@ class LocationState extends ChangeNotifier {
     if (nearest != null && nearestKm <= 30) {
       return AreaLocation(nearest.district, nearest.state, lat, lon);
     }
-    return AreaLocation('Current location', '', lat, lon);
+    return AreaLocation(fallbackLabel, '', lat, lon);
   }
 
   static double _distanceKm(double lat1, double lon1, double lat2, double lon2) {

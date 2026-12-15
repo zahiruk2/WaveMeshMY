@@ -1,15 +1,15 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/constants.dart';
+import '../../core/propagation.dart';
 import '../../core/theme.dart';
 import '../../core/time.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../services/telemetry_service.dart';
-import '../../state/app_state.dart';
 import '../../widgets/carrier_pill.dart';
 import '../../widgets/glass.dart';
 
@@ -23,6 +23,12 @@ class TelemetryLoggerScreen extends StatefulWidget {
 class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
   Timer? _timer;
   CellSample? _sample;
+  TelemetryAvailability _availability = TelemetryService.isSupportedPlatform
+      ? TelemetryAvailability.permissionRequired
+      : TelemetryAvailability.unsupportedPlatform;
+  String? _availabilityMessage = TelemetryService.isSupportedPlatform
+      ? null
+      : TelemetryService.unsupportedMessage;
   bool _running = false;
   String? _status;
   int _logged = 0;
@@ -31,6 +37,7 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
   @override
   void initState() {
     super.initState();
+    _initTelemetryState();
     _loadRecent();
   }
 
@@ -38,6 +45,20 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
   void dispose() {
     _timer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _initTelemetryState() async {
+    final perm = await TelemetryService.checkPermissions();
+    if (!mounted) return;
+    setState(() {
+      _availability = perm;
+      if (perm == TelemetryAvailability.unsupportedPlatform) {
+        _availabilityMessage = TelemetryService.unsupportedMessage;
+      }
+    });
+    if (perm == TelemetryAvailability.ready) {
+      await _poll();
+    }
   }
 
   Future<void> _loadRecent() async {
@@ -49,10 +70,41 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
     }
   }
 
+  Future<void> _requestPermissionsAndRead() async {
+    final next = await TelemetryService.requestPermissions();
+    if (!mounted) return;
+    setState(() {
+      _availability = next;
+      _availabilityMessage = switch (next) {
+        TelemetryAvailability.unsupportedPlatform =>
+          TelemetryService.unsupportedMessage,
+        TelemetryAvailability.permissionPermanentlyDenied =>
+          'Location and Phone State permissions are permanently denied. Open App Settings to allow live radio readings.',
+        TelemetryAvailability.permissionRequired =>
+          'Grant Location and Phone State access to read live RSRP and cell info.',
+        TelemetryAvailability.unavailable =>
+          'Cellular radio telemetry is unavailable on this device.',
+        TelemetryAvailability.ready => null,
+      };
+    });
+    if (next == TelemetryAvailability.ready) {
+      await _poll();
+    }
+  }
+
   Future<void> _poll() async {
-    var sample = await TelemetryService.readCellInfo();
-    sample ??= TelemetryService.simulate();
-    setState(() => _sample = sample);
+    final result = await TelemetryService.readCellInfo();
+    if (!mounted) return;
+    setState(() {
+      _availability = result.availability;
+      _availabilityMessage = result.message;
+      if (result.sample != null) {
+        _sample = result.sample;
+      } else if (_running) {
+        _timer?.cancel();
+        _running = false;
+      }
+    });
   }
 
   void _toggle() {
@@ -71,13 +123,11 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
 
   Future<void> _logToServer() async {
     final sample = _sample;
-    if (sample == null) return;
-    final email = context.read<AppState>().email;
+    if (sample == null || sample.dbm == null || sample.mnc == null) return;
     setState(() => _status = 'Sending…');
     try {
       final ok = await ApiService.submitTelemetry({
         ...sample.toPayload(),
-        if (email != null) 'user_email': email,
         'device_label': 'wavemesh-android',
       });
       setState(() {
@@ -92,28 +142,151 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sample = _sample;
     final scheme = Theme.of(context).colorScheme;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-      children: [
-        Text('My live signal', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 4),
-        Text(
-          'See how good your current connection is, in plain language. '
-          'Readings can be logged to help map real coverage across Malaysia.',
-          style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
+        children: [
+          Text('Live Signal', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            'Real-time cellular RSRP, network generation, and MCC/MNC from '
+            'your Android modem.',
+            style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 16),
+          _buildPrimaryCard(context),
+          const SizedBox(height: 18),
+          Text(
+            'Recent readings across Malaysia',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 4),
+          if (_recent == null)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(12),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (_recent!.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'No readings logged yet. Be the first to map real coverage.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            )
+          else
+            for (final entry in _recent!) _recentTile(entry),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPrimaryCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (_availability == TelemetryAvailability.unsupportedPlatform) {
+      return GlassCard(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Icon(
+              Icons.phonelink_off_rounded,
+              size: 36,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Android Device Required for Live Modem Telemetry',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _availabilityMessage ?? TelemetryService.unsupportedMessage,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: scheme.onSurfaceVariant,
+                height: 1.4,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 16),
+      );
+    }
+
+    if (_availability == TelemetryAvailability.permissionRequired ||
+        _availability == TelemetryAvailability.permissionPermanentlyDenied) {
+      final permanent =
+          _availability == TelemetryAvailability.permissionPermanentlyDenied;
+      return GlassCard(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            const Icon(
+              Icons.security_rounded,
+              size: 36,
+              color: kEmeraldLight,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Radio & Location Permission Required',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _availabilityMessage ??
+                  'WaveMeshMY needs Location and Phone State permissions to '
+                      'read live RSRP (dBm), 4G/5G network type, and MCC/MNC '
+                      'via TelephonyManager.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: scheme.onSurfaceVariant,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: permanent
+                    ? () => openAppSettings()
+                    : _requestPermissionsAndRead,
+                icon: Icon(
+                  permanent ? Icons.settings_rounded : Icons.sensors_rounded,
+                ),
+                label: Text(
+                  permanent
+                      ? 'Open App Settings'
+                      : 'Grant Radio & Location Access',
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final sample = _sample;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         GlassCard(
           padding: const EdgeInsets.all(20),
           child: Column(
             children: [
               if (sample == null)
                 Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(12),
                   child: Text(
-                    'Press "Read my signal" to get a reading.',
+                    _availabilityMessage ??
+                        'Press "Read live signal" to query your cellular modem.',
+                    textAlign: TextAlign.center,
                     style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
                 )
@@ -127,7 +300,8 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${sample.networkType ?? 'Cellular'} network',
+                  '${sample.networkType ?? 'Cellular'} · '
+                  'MCC ${sample.mcc ?? 502} / MNC ${sample.mnc ?? '—'}',
                   style: TextStyle(
                     fontSize: 12.5,
                     color: scheme.onSurfaceVariant,
@@ -135,43 +309,62 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
                 ),
                 const SizedBox(height: 16),
                 _bars(context, sample.dbm),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
-                  qualityLabel(sample.dbm),
+                  sample.dbm != null
+                      ? '${sample.dbm} dBm RSRP · ${qualityLabel(sample.dbm)}'
+                      : 'RSRP unavailable',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: qualityColor(sample.dbm),
                       ),
                 ),
-                if (sample.simulated) ...[
-                  const SizedBox(height: 12),
+                if (sample.dbm != null) ...[
+                  const SizedBox(height: 4),
                   Text(
-                    'Simulated reading — live cell info is only available '
-                    'in the Android app.',
+                    'Est. throughput ~${estimateThroughputMbps(sample.dbm!, radio: sample.networkType ?? 'LTE').toStringAsFixed(1)} Mbps',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 12.5,
                       color: scheme.onSurfaceVariant,
                     ),
-                    textAlign: TextAlign.center,
+                  ),
+                ],
+                if (sample.cellId != null || sample.pci != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    [
+                      if (sample.cellId != null) 'Cell ID ${sample.cellId}',
+                      if (sample.pci != null) 'PCI ${sample.pci}',
+                      if (sample.lat != null && sample.lon != null)
+                        'GPS ${sample.lat!.toStringAsFixed(4)}, ${sample.lon!.toStringAsFixed(4)}',
+                    ].join(' · '),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ],
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Row(
           children: [
             Expanded(
               child: FilledButton.icon(
                 onPressed: _toggle,
                 icon: Icon(_running ? Icons.stop : Icons.play_arrow),
-                label: Text(_running ? 'Stop' : 'Read my signal'),
+                label: Text(_running ? 'Stop' : 'Read live signal'),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: sample == null ? null : _logToServer,
+                onPressed: sample == null ||
+                        sample.dbm == null ||
+                        sample.mnc == null
+                    ? null
+                    : _logToServer,
                 icon: const Icon(Icons.cloud_upload_outlined),
                 label: const Text('Log reading'),
               ),
@@ -191,29 +384,6 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        const SizedBox(height: 16),
-        Text(
-          'Recent readings across Malaysia',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: 4),
-        if (_recent == null)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: CircularProgressIndicator(),
-            ),
-          )
-        else if (_recent!.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              'No readings logged yet. Be the first to map real coverage.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          )
-        else
-          for (final entry in _recent!) _recentTile(entry),
       ],
     );
   }
@@ -259,8 +429,12 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
   }
 
   String carrierLabel(CellSample sample) {
-    if (sample.mnc == null) return 'Unknown network';
-    return carrierByMnc[sample.mnc] ?? 'Unknown network (MNC ${sample.mnc})';
+    if (sample.mnc == null) {
+      return sample.operatorName ?? 'Unknown network';
+    }
+    return carrierByMnc[sample.mnc] ??
+        sample.operatorName ??
+        'Unknown network (MNC ${sample.mnc})';
   }
 
   String qualityLabel(int? dbm) {
