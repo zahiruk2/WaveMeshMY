@@ -1,167 +1,84 @@
-# WaveMeshMY
+# WaveMeshMY v2.2
 
-**WaveMeshMY v1.0** — a consumer-first mobile signal and monsoon flood awareness platform for Malaysia.
+**WaveMeshMY v2.2** — a standalone, everyday consumer mobile app for Malaysia that answers two questions on the go:
 
-One Flutter codebase ships two products: a plain-English Android APK for consumers, and an authorized-personnel web console. A Python FastAPI backend serves tower lookups, signal estimates, and JPS river telemetry, with Supabase (Postgres + Auth + Row-Level Security) enforcing Guest / Consumer / Admin permissions.
+1. *"Which telco actually works here, and where is the nearest tower?"*
+2. *"Where is flooding likely to cut off connectivity along my route?"*
 
-## Roles & surfaces
+No login wall. No admin roles. No local server. Install the APK and it just works — the phone is the backend.
 
-| Role | Surface | What they get |
-|---|---|---|
-| **Guest (public)** | Mobile / web, no login | High-level Malaysia state flood banners and general district signal health. No exact tower coordinates. |
-| **Consumer** | Android APK (`flutter build apk`) | Plain-English tools: Area Signal Checker (rank carriers at any pin, distance to nearest serving tower), live Android Telemetry Logger (carrier + dBm translated to bars/labels), Route Dead-Zone & Flood Risk Checker. |
-| **Authorized personnel** | Desktop/laptop web (`flutter build web`) | Login-protected console: raw RSRP/dBm telemetry, exact MCC 502 tower coordinates, JPS river gauge hydrographs, and a placeholder module for v2.0 Monsoon Failover & Mesh Routing. |
+## Core features
 
-## Repository layout
+| Tab | What it does |
+|---|---|
+| **Coverage Map** | Interactive OpenStreetMap view of **96,696 offline MCC 502 towers** (OpenCelliD). Tap anywhere to drop a pin and get per-carrier RSRP estimates, tiers, and distances for Maxis, CelcomDigi, U Mobile, Unifi, and Yes. A live modem reading from your active SIM supplements the offline database when its nearest tower is >10 km away (e.g. sparse Unifi MNC 153 sites). |
+| **Monsoon Rain-Fade Simulator** | ITU-R P.838-3 model: switch between Clear, Moderate Rain (15 mm/h), and Heavy Monsoon (65 mm/h) to see how rain attenuates each carrier's signal and estimated throughput, per radio band from 700 MHz to 3.5 GHz. |
+| **Live JPS Alerts** | Live river-gauge flood warnings pulled straight from the JPS **Public InfoBanjir** portal (`publicinfobanjir.water.gov.my`), shown for your current area only. Honest "unavailable" status when the portal is down — never fake data. |
+| **Live Signal Logger** | Live Android modem telemetry: registered serving-cell RSRP (dBm), network generation (2G–5G), MCC/MNC, Cell ID, and PCI via Kotlin `TelephonyManager` — locked to the registered cell so neighbouring towers never spoof your carrier. "Log reading" persists to an on-device `telemetry_logs` SQLite table and powers the "Recent readings across Malaysia" list, fully offline. |
+| **Route Risk Checker** | Check a preset (KL → Skudai NSE, Putrajaya → JB) or custom route for dead zones, weakest coverage stretches, and flood warnings along the way. |
+
+## Architecture
+
+Offline-first Flutter app:
 
 ```
-WaveMeshMY/
-├── README.md
-├── AGENTS.md
-├── supabase/                # Postgres schema, RLS policies, seed data
-│   ├── schema.sql
-│   ├── rls.sql
-│   └── seed.sql
-├── backend/                 # Python FastAPI service
-│   ├── app/                 # API, carriers, geo, propagation, store, routers
-│   ├── data/                # Seed datasets (towers, river gauges) for out-of-box run
-│   └── scripts/             # OpenCelliD + JPS data cleaning
-└── mobile_web_app/          # Flutter (Dart) — consumer APK + admin web console
-    ├── lib/
-    │   ├── core/            # config, theme
-    │   ├── models/          # API models
-    │   ├── services/        # API, auth, telemetry (MethodChannel)
-    │   ├── state/           # role/app state
-    │   ├── features/        # guest / consumer / admin / auth screens
-    │   ├── widgets/         # tier badges, flood banners, hydrograph
-    │   └── main.dart, app.dart
-    ├── native/              # Android MainActivity reference (telemetry channel)
-    └── web/
+mobile_web_app (Flutter/Dart)
+  ├── Offline tower DB  ──►  sqflite, assets/data/mcc502_offline.db (96,696 OpenCelliD MCC 502 towers)
+  ├── Local telemetry   ──►  sqflite, on-device telemetry_logs table
+  ├── Live flood alerts ──►  direct HTTPS to publicinfobanjir.water.gov.my
+  └── Live modem signal ──►  Kotlin MainActivity MethodChannel ("wavemesh/telemetry")
+                              └─ TelephonyManager.requestCellInfoUpdate, registered cells only
 ```
 
-## Quickstart (runs out of the box)
+- Tower lookups, signal estimates, and propagation math all run on-device against the bundled SQLite database — nothing needs `http://localhost:8000` or any backend.
+- The propagation baseline is Okumura-Hata (≤1500 MHz) / COST-231 (above) with ITU-R P.838-3 rain fade layered on top.
+- Signal tiers in plain English: **Strong** ≥ −85 dBm, **Fair** ≥ −105 dBm, otherwise **Dead Zone**.
 
-### 1. Backend
-
-```powershell
-cd backend
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env
-uvicorn app.main:app --reload --port 8000
-```
-
-Smoke test: open http://localhost:8000/docs (interactive Swagger UI) or http://localhost:8000/health.
-
-### 2. Supabase (optional — enables auth and the admin role)
-
-1. Create a project at https://supabase.com.
-2. In the SQL editor, run `supabase/schema.sql`, then `supabase/rls.sql`, then `supabase/seed.sql`.
-3. Create a user in **Authentication → Users** (a `profiles` row is auto-created as `consumer`).
-4. Promote to admin:
-
-```sql
-update public.profiles set role = 'admin' where email = 'you@example.com';
-```
-
-Without Supabase the app still runs: the login screen falls back to a local **demo admin token** validated against the backend (`ADMIN_TOKEN`, default `dev-admin-token`).
-
-### 3. Flutter app
+## Quickstart
 
 ```powershell
 cd mobile_web_app
-flutter create . --org my.wavemesh --project-name wavemesh_my
 flutter pub get
-flutter run -d chrome
+flutter run                     # run on a connected Android device
+flutter build apk --release     # release APK at build/app/outputs/flutter-apk/app-release.apk
 ```
 
-`flutter create .` generates the `android/`, `ios/`, and `web/` platform folders (this repo ships `lib/` and a `web/` template only). To enable live telemetry on Android, copy `native/android/MainActivity.kt` over the generated `android/app/src/main/kotlin/my/wavemesh/wavemesh_my/MainActivity.kt` and add the `READ_PHONE_STATE` permission to `AndroidManifest.xml` (see AGENTS.md).
+The release APK installs and runs standalone — the offline tower database is bundled as an asset and the JPS portal is reached directly from the phone.
 
-Run with backend + Supabase:
+## Regenerating the offline tower database (optional)
+
+The bundled `mobile_web_app/assets/data/mcc502_offline.db` ships in the repo. To rebuild it from a fresh OpenCelliD Malaysia extract:
 
 ```powershell
-flutter run -d chrome --dart-define=BACKEND_URL=http://localhost:8000 --dart-define=SUPABASE_URL=https://<ref>.supabase.co --dart-define=SUPABASE_ANON_KEY=<anon-key>
+cd backend
+python scripts/import_mcc502.py cells.csv --out data/towers_mcc502.db   # clean + import OpenCelliD MCC 502
+python scripts/build_offline_towers.py                                  # export the compact offline asset
+cd ..\mobile_web_app
+flutter pub get   # re-sync the updated asset
 ```
 
-Android emulator: use `http://10.0.2.2:8000` as `BACKEND_URL`. Release builds:
+Then rebuild the APK to embed the new database.
+
+## App launcher icon
+
+The launcher icon is generated from code:
 
 ```powershell
-flutter build apk --release
-flutter build web --release
+python backend\scripts\generate_app_icon.py     # renders assets/icon/*.png with Pillow
+cd mobile_web_app
+dart run flutter_launcher_icons                 # regenerates Android mipmap + adaptive icon resources
 ```
 
-## API summary
+## Data sources
 
-| Endpoint | Method | Access | Purpose |
-|---|---|---|---|
-| `/health` | GET | public | Service liveness |
-| `/api/carriers` | GET | public | Carrier registry (MCC 502 MNC → brand) |
-| `/api/signal-health` | GET | public | District-level signal health (guest view) |
-| `/api/signal-check?lat&lon` | GET | public | Carriers ranked Strongest→Weakest, distance to nearest serving tower, quality tier |
-| `/api/telemetry` | POST | public | Android telemetry ingest (MCC/MNC, dBm, location) |
-| `/api/route/check` | POST | public | Dead-zone and flood risk along a route |
-| `/api/flood/status` | GET | public | State flood banners |
-| `/api/admin/towers` | GET | admin | Exact MCC 502 tower coordinates (+ optional nearest filter) |
-| `/api/admin/telemetry` | GET | admin | Raw RSRP/dBm telemetry log |
-| `/api/admin/gauges` | GET | admin | JPS river gauge stations |
-| `/api/admin/gauges/{code}/readings` | GET | admin | Hydrograph time series per station |
-| `/api/jps/ingest` | POST | admin | JPS river gauge telemetry ingestion |
+- **OpenCelliD** — MCC 502 (Malaysia) tower extract: https://opencellid.org
+- **JPS Public InfoBanjir** — live river gauge levels: https://publicinfobanjir.water.gov.my
+- **ITU-R P.838-3** — specific rain attenuation model for the cellular bands (700–3500 MHz)
 
-Admin endpoints require header `X-Admin-Token` matching `ADMIN_TOKEN` in `backend/.env` (default `dev-admin-token`).
+## Android permissions
 
-## Carrier registry (MCC 502)
-
-| Brand | MNC |
-|---|---|
-| Maxis | 12, 17 |
-| CelcomDigi | 19, 16, 10 |
-| U Mobile | 18 |
-| Unifi | 153, 11 |
-| Yes | 152 |
-
-## Consumer signal tiers
-
-Baseline estimate only: Okumura-Hata (≤1500 MHz) / COST-231 (above 1500 MHz) path loss with a 30 m base station, 1.5 m mobile, 43 dBm transmit power, translated to plain English. Not a coverage guarantee.
-
-| Tier | Estimated RX power | Meaning |
-|---|---|---|
-| **Strong** | ≥ −85 dBm | Calls, video and hotspot should work comfortably |
-| **Fair** | −105 to −85 dBm | Usable, but expect slower data indoors or in rain |
-| **Dead Zone** | < −105 dBm | Little to no usable signal at this spot |
-
-## Data sources & preparation
-
-- **OpenCelliD towers** — register at https://opencellid.org, download the Malaysia extract, then:
-
-  ```powershell
-  cd backend
-  python scripts/clean_opencellid.py cells.csv --out data/towers_my.json
-  ```
-
-- **JPS river gauges** — export station metadata plus level series as JSON, then:
-
-  ```powershell
-  python scripts/clean_jps_gauges.py gauges.json --out data/river_gauges.json
-  ```
-
-The bundled `backend/data/` seed mirrors `supabase/seed.sql` (Putrajaya and Skudai, Johor Bahru) so the whole stack runs with zero external data.
-
-## Security model (Supabase RLS)
-
-- `towers`: exact coordinates readable by **admin** only. Guests get `district_signal_health` (aggregates, no coordinates) and may call `check_area_signal(lat, lon)` which returns only carrier ranking, tier, and distance.
-- `telemetry_logs`: consumers insert and read their own rows; admins read everything.
-- `river_gauges` / `river_readings`: admin-only (exact station coordinates and hydrographs).
-- `state_flood_status`: public read (guest banners).
-- Role resolution via `public.current_role()` backed by the `profiles` table; new signups default to `consumer`.
-
-## v2.0 roadmap — live hackathon validation & mesh routing
-
-1. **Live data feeds** — scheduled OpenCelliD refresh and a live JPS gauges poller replacing the bundled seed.
-2. **Monsoon Failover module** — activate the admin placeholder: when a gauge crosses danger level and towers in the district degrade, compute failover candidates.
-3. **Mesh routing** — peer-to-peer Android relay (Wi-Fi Direct/BLE) so consumer devices in dead zones can piggyback on nearby live connections; routing table surfaced in the admin console.
-4. **Ground-truth validation** — hackathon field kit: collect real drive-test dBm along the Putrajaya→Skudai corridor and compare against the Okumura-Hata baseline; recalibrate tier thresholds.
-5. **Map SDK integration** — replace preset pins with an interactive Malaysia map (guest overlay: state banners; admin overlay: tower + gauge layers).
+- `READ_PHONE_STATE` + `ACCESS_FINE_LOCATION` — required by `TelephonyManager` to read live serving-cell RSRP/MCC/MNC; requested at runtime, only used by the Live Signal tab and the map's live-modem fallback.
+- `INTERNET` — map tiles and the live JPS InfoBanjir portal.
 
 ## License
 

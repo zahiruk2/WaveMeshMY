@@ -18,7 +18,7 @@ export 'api_exception.dart';
 /// from the Public InfoBanjir portal, so no laptop/backend URL is ever
 /// contacted. Web builds keep the FastAPI backend contract.
 class ApiService {
-  static bool get _offlineFirst =>
+  static bool get offlineFirst =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
@@ -84,7 +84,7 @@ class ApiService {
       _get('/health') as Map<String, dynamic>;
 
   static Future<JpsSyncResult> jpsSync({bool force = false}) async {
-    if (_offlineFirst) {
+    if (offlineFirst) {
       return DirectJpsService.instance.sync(force: force);
     }
     final data = await _get(
@@ -111,7 +111,7 @@ class ApiService {
   }
 
   static Future<List<CarrierSignal>> signalCheck(double lat, double lon) async {
-    if (_offlineFirst) {
+    if (offlineFirst) {
       return _offline(
         () => OfflineTowerService.instance.signalCheck(lat, lon),
       );
@@ -136,7 +136,7 @@ class ApiService {
     int limit = 3,
     String? carrier,
   }) async {
-    if (_offlineFirst) {
+    if (offlineFirst) {
       return _offline(
         () => OfflineTowerService.instance.nearbyTowers(
           lat,
@@ -169,7 +169,7 @@ class ApiService {
     int limit = 300,
     String? carrier,
   }) async {
-    if (_offlineFirst) {
+    if (offlineFirst) {
       return _offline(
         () => OfflineTowerService.instance.towersBBox(
           minLat,
@@ -196,7 +196,7 @@ class ApiService {
   }
 
   static Future<DatasetSummary> towersDatasetSummary() async {
-    if (_offlineFirst) {
+    if (offlineFirst) {
       return _offline(OfflineTowerService.instance.datasetSummary);
     }
     final data = await _get('/api/towers/dataset-summary');
@@ -207,7 +207,7 @@ class ApiService {
     List<List<double>> waypoints, {
     int samplesPerLeg = 5,
   }) async {
-    if (_offlineFirst) {
+    if (offlineFirst) {
       return _offline(
         () => OfflineTowerService.instance.routeCheck(
           waypoints,

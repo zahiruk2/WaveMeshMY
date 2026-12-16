@@ -1,3 +1,4 @@
+import 'dart:async' show Timer;
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -11,6 +12,7 @@ import '../../core/propagation.dart';
 import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../services/telemetry_service.dart';
 import '../../state/location_state.dart';
 import '../../widgets/carrier_pill.dart';
 import '../../widgets/glass.dart';
@@ -155,6 +157,7 @@ class _CarrierMetric {
   final double distanceM;
   final String tier;
   final String radioLabel;
+  final bool isLive;
 
   const _CarrierMetric({
     required this.carrier,
@@ -163,11 +166,14 @@ class _CarrierMetric {
     required this.distanceM,
     required this.tier,
     required this.radioLabel,
+    this.isLive = false,
   });
 
-  String get distanceLabel => distanceM >= 1000
-      ? '${(distanceM / 1000).toStringAsFixed(1)} km'
-      : '${distanceM.round()} m';
+  String get distanceLabel => isLive
+      ? 'live serving cell'
+      : distanceM >= 1000
+          ? '${(distanceM / 1000).toStringAsFixed(1)} km'
+          : '${distanceM.round()} m';
 }
 
 class _MapExplorerTab extends StatefulWidget {
@@ -192,6 +198,8 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
   List<CarrierSignal>? _signalResults;
   bool _loading = false;
   String? _error;
+  CellSample? _liveCell;
+  Timer? _liveCellTimer;
 
   LatLng _animStart = LatLng(fallbackLocation.lat, fallbackLocation.lon);
   LatLng _animEnd = LatLng(fallbackLocation.lat, fallbackLocation.lon);
@@ -205,6 +213,30 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
       vsync: this,
       duration: const Duration(milliseconds: 420),
     )..addListener(_onCameraTick);
+    if (TelemetryService.isSupportedPlatform) {
+      _pollServingCell();
+      _liveCellTimer = Timer.periodic(
+        const Duration(seconds: 15),
+        (_) => _pollServingCell(),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _liveCellTimer?.cancel();
+    _locationState?.removeListener(_onLocationStateChanged);
+    _cameraAnim.dispose();
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pollServingCell() async {
+    final result = await TelemetryService.readCellInfo();
+    if (!mounted) return;
+    if (result.sample != null && result.sample != _liveCell) {
+      setState(() => _liveCell = result.sample);
+    }
   }
 
   @override
@@ -218,14 +250,6 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
       _pinnedPoint = LatLng(location.current.lat, location.current.lon);
       _loadForPoint(_pinnedPoint);
     }
-  }
-
-  @override
-  void dispose() {
-    _locationState?.removeListener(_onLocationStateChanged);
-    _cameraAnim.dispose();
-    _mapController.dispose();
-    super.dispose();
   }
 
   void _onCameraTick() {
@@ -319,7 +343,7 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
     ];
   }
 
-  List<_CarrierMetric> _computeMetrics() {
+  List<_CarrierMetric> _computeMetrics(LocationState location) {
     final byCarrier = <String, _CarrierMetric>{};
     for (final tower in _towers) {
       if (!majorCarriers.contains(tower.carrier)) continue;
@@ -375,9 +399,49 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
       );
     }
 
+    _applyLiveServingCellFallback(byCarrier, location);
+
     final list = byCarrier.values.toList()
       ..sort((a, b) => b.rsrpDbm.compareTo(a.rsrpDbm));
     return list;
+  }
+
+  /// When the offline tower database has no nearby site for the active SIM
+  /// carrier (e.g. Unifi MNC 153 towers are sparse and the nearest is >10 km
+  /// away), trust the modem's live registered serving-cell RSRP instead of
+  /// labelling the user's actual location a dead zone. Only applies while
+  /// the map pin sits within 1 km of the detected GPS position.
+  void _applyLiveServingCellFallback(
+    Map<String, _CarrierMetric> byCarrier,
+    LocationState location,
+  ) {
+    final live = _liveCell;
+    if (live == null || live.dbm == null || live.mnc == null) return;
+    if (!location.isDetected) return;
+    final gps = location.current;
+    final pinToGpsM = haversineMeters(
+      _pinnedPoint.latitude,
+      _pinnedPoint.longitude,
+      gps.lat,
+      gps.lon,
+    );
+    if (pinToGpsM > 1000) return;
+    final carrier = carrierByMnc[live.mnc!];
+    if (carrier == null) return;
+    final existing = byCarrier[carrier];
+    if (existing != null && !existing.isLive && existing.distanceM <= 10000) {
+      return;
+    }
+    final radio = live.networkType ?? 'LTE';
+    byCarrier[carrier] = _CarrierMetric(
+      carrier: carrier,
+      rsrpDbm: live.dbm!,
+      throughputMbps: estimateThroughputMbps(live.dbm!, radio: radio),
+      distanceM: 0,
+      tier: tierForDbm(live.dbm!),
+      radioLabel: radio,
+      isLive: true,
+    );
   }
 
   @override
@@ -385,7 +449,7 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
     final location = context.watch<LocationState>();
     final scheme = Theme.of(context).colorScheme;
     final light = Theme.of(context).brightness == Brightness.light;
-    final metrics = _computeMetrics();
+    final metrics = _computeMetrics(location);
     final filteredMetrics = _selectedCarrier == null
         ? metrics
         : metrics.where((m) => m.carrier == _selectedCarrier).toList();
@@ -666,6 +730,7 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
     int towerCount,
   ) {
     final scheme = Theme.of(context).colorScheme;
+    final light = Theme.of(context).brightness == Brightness.light;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -678,16 +743,45 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
                   Text(
                     hero.carrier,
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: carrierColor(hero.carrier),
+                          color: light
+                              ? AppColors.textPrimary
+                              : carrierColor(hero.carrier),
                         ),
                   ),
                   const SizedBox(width: 8),
+                  if (hero.isLive) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: kEmerald.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: kEmerald.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Text(
+                        'LIVE MODEM',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: light ? AppColors.textPrimary : kEmeraldLight,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   TierBadge(tier: hero.tier),
                 ],
               ),
               const SizedBox(height: 4),
               Text(
-                '${hero.rsrpDbm} dBm · ~${hero.throughputMbps.toStringAsFixed(1)} Mbps · ${hero.distanceLabel} away',
+                hero.isLive
+                    ? '${hero.rsrpDbm} dBm · ~${hero.throughputMbps.toStringAsFixed(1)} Mbps · live serving cell'
+                    : '${hero.rsrpDbm} dBm · ~${hero.throughputMbps.toStringAsFixed(1)} Mbps · ${hero.distanceLabel} away',
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
@@ -789,6 +883,7 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
 
   Widget _carrierMetricTile(BuildContext context, _CarrierMetric metric) {
     final scheme = Theme.of(context).colorScheme;
+    final light = Theme.of(context).brightness == Brightness.light;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: GlassCard(
@@ -814,10 +909,16 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
                     ),
                   ),
                   Text(
-                    '${metric.radioLabel} · ${metric.distanceLabel}',
+                    metric.isLive
+                        ? 'Live serving cell · ${metric.radioLabel}'
+                        : '${metric.radioLabel} · ${metric.distanceLabel}',
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: scheme.onSurfaceVariant,
+                      fontWeight:
+                          metric.isLive ? FontWeight.w700 : FontWeight.w400,
+                      color: metric.isLive
+                          ? (light ? AppColors.textPrimary : kEmeraldLight)
+                          : scheme.onSurfaceVariant,
                     ),
                   ),
                 ],

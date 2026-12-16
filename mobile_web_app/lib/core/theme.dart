@@ -18,6 +18,11 @@ const kPillEmerald = Color(0xFFD1FAE5);
 const kPillAmber = Color(0xFFFEF3C7);
 const kPillCrimson = Color(0xFFFEE2E2);
 
+/// High-contrast label palette for text rendered on light glass surfaces.
+class AppColors {
+  static const Color textPrimary = Color(0xFF0F172A);
+}
+
 ThemeData buildTheme([Brightness brightness = Brightness.light]) {
   final light = brightness == Brightness.light;
   final scheme = ColorScheme(

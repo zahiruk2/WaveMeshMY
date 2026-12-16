@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../core/time.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../services/local_telemetry_store.dart';
 import '../../services/telemetry_service.dart';
 import '../../widgets/carrier_pill.dart';
 import '../../widgets/glass.dart';
@@ -62,6 +63,15 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
   }
 
   Future<void> _loadRecent() async {
+    if (ApiService.offlineFirst) {
+      try {
+        final recent = await LocalTelemetryStore.instance.recent(limit: 8);
+        if (mounted) setState(() => _recent = recent);
+      } on Exception {
+        if (mounted) setState(() => _recent = []);
+      }
+      return;
+    }
     try {
       final recent = await ApiService.recentTelemetry(limit: 8);
       if (mounted) setState(() => _recent = recent);
@@ -121,9 +131,26 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
     }
   }
 
-  Future<void> _logToServer() async {
+  Future<void> _logReading() async {
     final sample = _sample;
     if (sample == null || sample.dbm == null || sample.mnc == null) return;
+    if (ApiService.offlineFirst) {
+      setState(() => _status = 'Saving…');
+      try {
+        await LocalTelemetryStore.instance.log(
+          sample,
+          deviceLabel: 'this device',
+        );
+        setState(() {
+          _status = 'Saved on device.';
+          _logged += 1;
+        });
+        await _loadRecent();
+      } on Exception {
+        setState(() => _status = 'Could not save the reading on device.');
+      }
+      return;
+    }
     setState(() => _status = 'Sending…');
     try {
       final ok = await ApiService.submitTelemetry({
@@ -148,7 +175,13 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
         children: [
-          Text('Live Signal', style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            'Live Signal',
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(color: AppColors.textPrimary),
+          ),
           const SizedBox(height: 4),
           Text(
             'Real-time cellular RSRP, network generation, and MCC/MNC from '
@@ -160,7 +193,10 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
           const SizedBox(height: 18),
           Text(
             'Recent readings across Malaysia',
-            style: Theme.of(context).textTheme.titleSmall,
+            style: Theme.of(context)
+                .textTheme
+                .titleSmall
+                ?.copyWith(color: AppColors.textPrimary),
           ),
           const SizedBox(height: 4),
           if (_recent == null)
@@ -293,10 +329,10 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
               else ...[
                 Text(
                   carrierLabel(sample),
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -364,8 +400,12 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
                         sample.dbm == null ||
                         sample.mnc == null
                     ? null
-                    : _logToServer,
-                icon: const Icon(Icons.cloud_upload_outlined),
+                    : _logReading,
+                icon: Icon(
+                  ApiService.offlineFirst
+                      ? Icons.save_outlined
+                      : Icons.cloud_upload_outlined,
+                ),
                 label: const Text('Log reading'),
               ),
             ),
@@ -374,7 +414,14 @@ class _TelemetryLoggerScreenState extends State<TelemetryLoggerScreen> {
         if (_status != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(_status!),
+            child: Text(
+              _status!,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
           ),
         if (_logged > 0)
           Padding(

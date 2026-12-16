@@ -112,7 +112,11 @@ class MainActivity : FlutterActivity() {
         tm: TelephonyManager,
         cells: List<CellInfo>
     ): Map<String, Any?> {
-        val primary = cells.firstOrNull { it.isRegistered } ?: cells.firstOrNull()
+        // Lock strictly onto the registered serving cell: neighbouring
+        // (unregistered) towers must never overwrite the active SIM's radio
+        // readings. MCC/MNC fall back to telephonyManager.networkOperator,
+        // which always reflects the registered network.
+        val primary = cells.firstOrNull { it.isRegistered }
         val operator = tm.networkOperator ?: ""
         var mcc: Int? = operator.take(3).toIntOrNull()
         var mnc: Int? = operator.drop(3).toIntOrNull()
