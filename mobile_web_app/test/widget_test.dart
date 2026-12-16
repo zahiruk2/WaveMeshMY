@@ -20,16 +20,19 @@ void main() {
     expect(find.textContaining('Sign in'), findsNothing);
 
     expect(find.text('Skudai, Johor'), findsOneWidget);
-    expect(find.text('All'), findsOneWidget);
+
+    // Single-carrier filter: no "All" chip, exactly the five carriers.
+    expect(find.text('All'), findsNothing);
     expect(find.text('Maxis'), findsOneWidget);
     expect(find.text('CelcomDigi'), findsOneWidget);
     expect(find.text('U Mobile'), findsOneWidget);
     expect(find.text('Unifi'), findsOneWidget);
     expect(find.text('Yes'), findsOneWidget);
 
+    // Two focused tabs: Map and Live Signal (no Route).
     expect(find.text('Map'), findsOneWidget);
     expect(find.text('Live Signal'), findsWidgets);
-    expect(find.text('Route'), findsOneWidget);
+    expect(find.text('Route'), findsNothing);
 
     await tester.binding.setSurfaceSize(null);
   });
@@ -48,13 +51,28 @@ void main() {
     await tester.tap(find.text('Heavy Monsoon'));
     await tester.pump(const Duration(milliseconds: 150));
 
+    await tester.dragUntilVisible(
+      find.textContaining('Maxis towers in view'),
+      find.byType(ListView).first,
+      const Offset(0, -120),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('Maxis towers in view'), findsOneWidget);
+
+    await tester.tap(find.text('U Mobile'));
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.dragUntilVisible(
+      find.textContaining('U Mobile towers in view'),
+      find.byType(ListView).first,
+      const Offset(0, -120),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('U Mobile towers in view'), findsOneWidget);
+    expect(find.textContaining('Maxis towers in view'), findsNothing);
+
     await tester.tap(find.text('Live Signal').last);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.textContaining('Android'), findsWidgets);
-
-    await tester.tap(find.text('Route'));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('Check a route'), findsOneWidget);
 
     await tester.binding.setSurfaceSize(null);
   });

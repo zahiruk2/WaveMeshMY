@@ -83,13 +83,21 @@ class ApiService {
   static Future<Map<String, dynamic>> health() async =>
       _get('/health') as Map<String, dynamic>;
 
-  static Future<JpsSyncResult> jpsSync({bool force = false}) async {
+  static Future<JpsSyncResult> jpsSync({
+    bool force = false,
+    double? lat,
+    double? lon,
+  }) async {
     if (offlineFirst) {
-      return DirectJpsService.instance.sync(force: force);
+      return DirectJpsService.instance.sync(force: force, lat: lat, lon: lon);
     }
     final data = await _get(
       '/api/jps/sync',
-      query: force ? const {'force': 'true'} : null,
+      query: {
+        if (force) 'force': 'true',
+        if (lat != null) 'lat': lat.toString(),
+        if (lon != null) 'lon': lon.toString(),
+      },
     );
     return JpsSyncResult.fromJson(data as Map<String, dynamic>);
   }

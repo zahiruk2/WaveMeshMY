@@ -12,6 +12,7 @@ import '../../core/propagation.dart';
 import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../services/offline_tower_service.dart';
 import '../../services/telemetry_service.dart';
 import '../../state/location_state.dart';
 import '../../widgets/carrier_pill.dart';
@@ -21,7 +22,6 @@ import '../../widgets/local_area_summary.dart';
 import '../../widgets/location_pill.dart';
 import '../../widgets/signal_tier_badge.dart';
 import '../../widgets/tower_map.dart';
-import 'route_checker_screen.dart';
 import 'telemetry_logger_screen.dart';
 
 class ConsumerHomeScreen extends StatefulWidget {
@@ -46,7 +46,6 @@ class _ConsumerHomeScreenState extends State<ConsumerHomeScreen> {
               children: const [
                 _MapExplorerTab(),
                 TelemetryLoggerScreen(),
-                RouteCheckerScreen(),
               ],
             ),
           ),
@@ -80,7 +79,6 @@ class _FloatingBottomNav extends StatelessWidget {
   static const _items = [
     (label: 'Map', icon: Icons.map_rounded),
     (label: 'Live Signal', icon: Icons.sensors_rounded),
-    (label: 'Route', icon: Icons.route_rounded),
   ];
 
   @override
@@ -176,6 +174,60 @@ class _CarrierMetric {
           : '${distanceM.round()} m';
 }
 
+/// Staggered entrance: fade + rise driven by one immediately-started
+/// AnimationController, with the item's delay folded into an Interval so no
+/// pending timers are left behind.
+class _StaggeredEntrance extends StatefulWidget {
+  final Widget child;
+  final int index;
+
+  const _StaggeredEntrance({super.key, required this.child, required this.index});
+
+  @override
+  State<_StaggeredEntrance> createState() => _StaggeredEntranceState();
+}
+
+class _StaggeredEntranceState extends State<_StaggeredEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 560),
+    );
+    final start = (widget.index * 0.09).clamp(0.0, 0.55);
+    _animation = CurvedAnimation(
+      parent: _controller,
+      curve: Interval(start, 1.0, curve: Curves.easeOutCubic),
+    );
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _animation,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.08),
+          end: Offset.zero,
+        ).animate(_animation),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 class _MapExplorerTab extends StatefulWidget {
   const _MapExplorerTab();
 
@@ -191,7 +243,14 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
 
   LatLng _pinnedPoint = LatLng(fallbackLocation.lat, fallbackLocation.lon);
   bool _suppressNextLocationSync = false;
+
+  /// Carrier shown on the map. [null] means "follow the active SIM carrier";
+  /// the user's chip taps override it until the app restarts.
   String? _selectedCarrier;
+  String? _simCarrier;
+
+  String get _effectiveCarrier => _selectedCarrier ?? _simCarrier ?? 'Maxis';
+
   WeatherCondition _weather = WeatherCondition.clear;
 
   List<MapTower> _towers = const [];
@@ -200,6 +259,7 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
   String? _error;
   CellSample? _liveCell;
   Timer? _liveCellTimer;
+  DateTime _lastDiscoveredReload = DateTime.fromMillisecondsSinceEpoch(0);
 
   LatLng _animStart = LatLng(fallbackLocation.lat, fallbackLocation.lon);
   LatLng _animEnd = LatLng(fallbackLocation.lat, fallbackLocation.lon);
@@ -211,7 +271,7 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
     super.initState();
     _cameraAnim = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 480),
     )..addListener(_onCameraTick);
     if (TelemetryService.isSupportedPlatform) {
       _pollServingCell();
@@ -234,8 +294,71 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
   Future<void> _pollServingCell() async {
     final result = await TelemetryService.readCellInfo();
     if (!mounted) return;
-    if (result.sample != null && result.sample != _liveCell) {
-      setState(() => _liveCell = result.sample);
+    final sample = result.sample;
+    if (sample == null) return;
+    final previousSimCarrier = _simCarrier;
+    final simCarrier = _carrierForLiveCell(
+      sample.mnc,
+      sample.operatorName,
+      selectedCarrier: _selectedCarrier,
+    );
+    setState(() => _liveCell = sample);
+    if (simCarrier != null && _simCarrier == null) {
+      _simCarrier = simCarrier;
+    } else if (simCarrier != null && previousSimCarrier != simCarrier) {
+      _simCarrier = simCarrier;
+    }
+    if (_selectedCarrier == null && _simCarrier != previousSimCarrier) {
+      _loadForPoint(_pinnedPoint);
+    }
+    await _recordDiscoveredCell(sample);
+  }
+
+  /// Resolve the carrier for a live modem reading. Unifi SIMs report their
+  /// domestic MOCN roaming partners (502-13/502-19) when native 502-153
+  /// towers are out of reach, so an Unifi selection claims those cells.
+  String? _carrierForLiveCell(
+    int? mnc,
+    String? operatorName, {
+    String? selectedCarrier,
+  }) {
+    if (mnc == null) return null;
+    final name = operatorName?.toLowerCase() ?? '';
+    if (name.contains('unifi')) return 'Unifi';
+    if (selectedCarrier == 'Unifi' &&
+        unifiMocnFallbackMncs.contains(mnc)) {
+      return 'Unifi';
+    }
+    return carrierByMnc[mnc];
+  }
+
+  Future<void> _recordDiscoveredCell(CellSample sample) async {
+    if (sample.mnc == null || sample.lat == null || sample.lon == null) {
+      return;
+    }
+    final location = _locationState?.current;
+    try {
+      final isNew = await OfflineTowerService.instance.recordDiscoveredCell(
+        sample,
+        district: location?.district,
+        state: location?.state,
+      );
+      final belongsToSelectedCarrier =
+          OfflineTowerService.mncsFor(_effectiveCarrier)
+              .contains(sample.mnc) ||
+          (_effectiveCarrier == 'Unifi' &&
+              unifiMocnFallbackMncs.contains(sample.mnc));
+      if (isNew &&
+          belongsToSelectedCarrier &&
+          mounted &&
+          DateTime.now().difference(_lastDiscoveredReload) >
+              const Duration(seconds: 10)) {
+        _lastDiscoveredReload = DateTime.now();
+        _loadForPoint(_pinnedPoint);
+      }
+    } on Exception {
+      // Discovered-tower tracking silently degrades on platforms without
+      // on-device storage (web, host tests).
     }
   }
 
@@ -304,18 +427,26 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
     _loadForPoint(point);
   }
 
+  void _selectCarrier(String carrier) {
+    if (carrier == _effectiveCarrier) return;
+    setState(() => _selectedCarrier = carrier);
+    _loadForPoint(_pinnedPoint);
+  }
+
   Future<void> _loadForPoint(LatLng point) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
+      final carrier = _effectiveCarrier;
       final bboxFuture = ApiService.towersBBox(
         point.latitude - 0.045,
         point.longitude - 0.045,
         point.latitude + 0.045,
         point.longitude + 0.045,
         limit: 300,
+        carrier: carrier,
       );
       final signalFuture =
           ApiService.signalCheck(point.latitude, point.longitude);
@@ -324,6 +455,8 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
       final bbox = results[0] as TowerBboxResult;
       final signals = results[1] as List<CarrierSignal>;
       setState(() {
+        // The SQLite query already filtered rows to the selected carrier's
+        // MNC set (plus Unifi MOCN widening and discovered serving cells).
         _towers = bbox.towers;
         _signalResults = signals;
       });
@@ -335,11 +468,12 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
   }
 
   List<MapTower> get _visibleTowers {
-    final carrier = _selectedCarrier;
-    if (carrier == null) return _towers;
     return [
       for (final t in _towers)
-        if (t.carrier == carrier) t,
+        if (t.carrier == _effectiveCarrier ||
+            (_effectiveCarrier == 'Unifi' &&
+                unifiMocnFallbackMncs.contains(t.mnc)))
+          t,
     ];
   }
 
@@ -409,8 +543,9 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
   /// When the offline tower database has no nearby site for the active SIM
   /// carrier (e.g. Unifi MNC 153 towers are sparse and the nearest is >10 km
   /// away), trust the modem's live registered serving-cell RSRP instead of
-  /// labelling the user's actual location a dead zone. Only applies while
-  /// the map pin sits within 1 km of the detected GPS position.
+  /// labelling the user's actual location a dead zone. Unifi MOCN roaming
+  /// (502-13/502-19 serving cells) is claimed by the Unifi selection. Only
+  /// applies while the map pin sits within 1 km of the detected GPS position.
   void _applyLiveServingCellFallback(
     Map<String, _CarrierMetric> byCarrier,
     LocationState location,
@@ -426,7 +561,11 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
       gps.lon,
     );
     if (pinToGpsM > 1000) return;
-    final carrier = carrierByMnc[live.mnc!];
+    final carrier = _carrierForLiveCell(
+      live.mnc,
+      live.operatorName,
+      selectedCarrier: _selectedCarrier,
+    );
     if (carrier == null) return;
     final existing = byCarrier[carrier];
     if (existing != null && !existing.isLive && existing.distanceM <= 10000) {
@@ -450,12 +589,7 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
     final scheme = Theme.of(context).colorScheme;
     final light = Theme.of(context).brightness == Brightness.light;
     final metrics = _computeMetrics(location);
-    final filteredMetrics = _selectedCarrier == null
-        ? metrics
-        : metrics.where((m) => m.carrier == _selectedCarrier).toList();
-    final hero = filteredMetrics.isNotEmpty
-        ? filteredMetrics.first
-        : (metrics.isNotEmpty ? metrics.first : null);
+    final hero = _heroMetric(metrics);
     final visibleTowers = _visibleTowers;
 
     return Stack(
@@ -585,10 +719,15 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
                         ),
                       ),
                       if (hero != null)
-                        _heroVerdict(
-                          context,
-                          hero,
-                          visibleTowers.length,
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 320),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeIn,
+                          child: _heroVerdict(
+                            context,
+                            hero,
+                            visibleTowers.length,
+                          ),
                         )
                       else
                         Padding(
@@ -609,7 +748,7 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
                         const SizedBox(height: 12),
                         _errorBanner(context),
                       ],
-                      if (filteredMetrics.isNotEmpty) ...[
+                      if (metrics.isNotEmpty) ...[
                         const SizedBox(height: 14),
                         Text(
                           'CARRIER ESTIMATES AT PIN',
@@ -621,8 +760,15 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
                           ),
                         ),
                         const SizedBox(height: 8),
-                        for (final metric in filteredMetrics)
-                          _carrierMetricTile(context, metric),
+                        for (var i = 0; i < metrics.length; i++)
+                          _StaggeredEntrance(
+                            key: ValueKey('metric-${metrics[i].carrier}'),
+                            index: i,
+                            child: _carrierMetricTile(
+                              context,
+                              metrics[i],
+                            ),
+                          ),
                       ],
                       const SizedBox(height: 12),
                       const LocalAreaSummary(),
@@ -630,7 +776,8 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
                       Text(
                         'Pin: ${_pinnedPoint.latitude.toStringAsFixed(4)}, '
                         '${_pinnedPoint.longitude.toStringAsFixed(4)} · '
-                        '${visibleTowers.length} MCC 502 towers in view · © OpenStreetMap',
+                        '${visibleTowers.length} '
+                        '$_effectiveCarrier towers in view · © OpenStreetMap',
                         style: TextStyle(
                           fontSize: 11,
                           color: scheme.onSurfaceVariant,
@@ -647,36 +794,43 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
     );
   }
 
+  _CarrierMetric? _heroMetric(List<_CarrierMetric> metrics) {
+    if (metrics.isEmpty) return null;
+    for (final metric in metrics) {
+      if (metric.carrier == _effectiveCarrier) return metric;
+    }
+    return metrics.first;
+  }
+
   Widget _carrierFilterRow(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final light = Theme.of(context).brightness == Brightness.light;
-    final options = <String?>[null, ...majorCarriers];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          for (final carrier in options)
+          for (final carrier in majorCarriers)
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: GestureDetector(
-                onTap: () => setState(() => _selectedCarrier = carrier),
+                onTap: () => _selectCarrier(carrier),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: _selectedCarrier == carrier
-                        ? (carrier == null
-                            ? kEmerald
-                            : carrierColor(carrier))
+                    color: _effectiveCarrier == carrier
+                        ? carrierColor(carrier)
                         : (light
                             ? Colors.white.withValues(alpha: 0.85)
-                            : const Color(0xFF152238).withValues(alpha: 0.85)),
+                            : const Color(0xFF152238)
+                                .withValues(alpha: 0.85)),
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: _selectedCarrier == carrier
+                      color: _effectiveCarrier == carrier
                           ? Colors.transparent
                           : scheme.outline.withValues(alpha: 0.5),
                     ),
@@ -691,25 +845,23 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (carrier != null) ...[
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _selectedCarrier == carrier
-                                ? Colors.white
-                                : carrierColor(carrier),
-                          ),
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _effectiveCarrier == carrier
+                              ? Colors.white
+                              : carrierColor(carrier),
                         ),
-                        const SizedBox(width: 6),
-                      ],
+                      ),
+                      const SizedBox(width: 6),
                       Text(
-                        carrier ?? 'All',
+                        carrier,
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: _selectedCarrier == carrier
+                          color: _effectiveCarrier == carrier
                               ? Colors.white
                               : scheme.onSurface,
                         ),
@@ -732,6 +884,7 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
     final scheme = Theme.of(context).colorScheme;
     final light = Theme.of(context).brightness == Brightness.light;
     return Row(
+      key: ValueKey('hero-${hero.carrier}'),
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
@@ -778,14 +931,21 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
                 ],
               ),
               const SizedBox(height: 4),
-              Text(
-                hero.isLive
-                    ? '${hero.rsrpDbm} dBm · ~${hero.throughputMbps.toStringAsFixed(1)} Mbps · live serving cell'
-                    : '${hero.rsrpDbm} dBm · ~${hero.throughputMbps.toStringAsFixed(1)} Mbps · ${hero.distanceLabel} away',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 280),
+                switchInCurve: Curves.easeOutCubic,
+                child: Text(
+                  key: ValueKey(
+                    'hero-value-${hero.rsrpDbm}-${hero.throughputMbps}',
+                  ),
+                  hero.isLive
+                      ? '${hero.rsrpDbm} dBm · ~${hero.throughputMbps.toStringAsFixed(1)} Mbps · live serving cell'
+                      : '${hero.rsrpDbm} dBm · ~${hero.throughputMbps.toStringAsFixed(1)} Mbps · ${hero.distanceLabel} away',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
                 ),
               ),
               const SizedBox(height: 2),
@@ -844,6 +1004,7 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
       onTap: () => setState(() => _weather = condition),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
         decoration: BoxDecoration(
           color: selected
@@ -884,14 +1045,15 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
   Widget _carrierMetricTile(BuildContext context, _CarrierMetric metric) {
     final scheme = Theme.of(context).colorScheme;
     final light = Theme.of(context).brightness == Brightness.light;
+    final selected = metric.carrier == _effectiveCarrier;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: GlassCard(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        onTap: () => setState(() {
-          _selectedCarrier =
-              _selectedCarrier == metric.carrier ? null : metric.carrier;
-        }),
+        onTap: () => _selectCarrier(metric.carrier),
+        fill: selected
+            ? carrierColor(metric.carrier).withValues(alpha: 0.10)
+            : null,
         child: Row(
           children: [
             CarrierPill(carrier: metric.carrier),
@@ -900,12 +1062,20 @@ class _MapExplorerTabState extends State<_MapExplorerTab>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${metric.rsrpDbm} dBm · ~${metric.throughputMbps.toStringAsFixed(1)} Mbps',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    switchInCurve: Curves.easeOutCubic,
+                    child: Text(
+                      key: ValueKey(
+                        'tile-${metric.carrier}-${metric.rsrpDbm}-'
+                        '${metric.throughputMbps}',
+                      ),
+                      '${metric.rsrpDbm} dBm · ~${metric.throughputMbps.toStringAsFixed(1)} Mbps',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
                     ),
                   ),
                   Text(

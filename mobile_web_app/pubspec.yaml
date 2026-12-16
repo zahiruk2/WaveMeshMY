@@ -1,7 +1,7 @@
 name: wavemesh_my
-description: WaveMeshMY v2.2 — map-first mobile signal & monsoon awareness for Malaysia.
+description: WaveMeshMY v2.3 — 2-tab map-first mobile signal & monsoon awareness for Malaysia.
 publish_to: 'none'
-version: 2.2.0+4
+version: 2.3.0+5
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

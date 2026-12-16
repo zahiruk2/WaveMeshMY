@@ -461,6 +461,8 @@ class JpsStation {
   final String? district;
   final String? state;
   final double? currentLevelM;
+  final double? lat;
+  final double? lon;
   final String? readTime;
   final String? lastUpdated;
   final String? status;
@@ -472,6 +474,8 @@ class JpsStation {
     this.district,
     this.state,
     this.currentLevelM,
+    this.lat,
+    this.lon,
     this.readTime,
     this.lastUpdated,
     this.status,
@@ -484,6 +488,8 @@ class JpsStation {
         district: json['district'] as String?,
         state: json['state'] as String?,
         currentLevelM: (json['current_level_m'] as num?)?.toDouble(),
+        lat: (json['lat'] as num?)?.toDouble(),
+        lon: (json['lon'] as num?)?.toDouble(),
         readTime: json['read_time'] as String?,
         lastUpdated: json['last_updated'] as String?,
         status: json['status'] as String?,

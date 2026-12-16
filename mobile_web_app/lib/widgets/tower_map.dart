@@ -335,7 +335,7 @@ class InteractiveTowerMap extends StatelessWidget {
               style: Theme.of(sheetContext).textTheme.bodySmall,
             ),
             const SizedBox(height: 10),
-            const SourcePill(source: 'OpenCelliD MCC 502'),
+            SourcePill(source: tower.source),
             const SizedBox(height: 16),
             _sheetRow(sheetContext, 'Radio', '${tower.generation} ${tower.radio}'),
             _sheetRow(sheetContext, 'Band', tower.band.isEmpty ? '—' : tower.band),

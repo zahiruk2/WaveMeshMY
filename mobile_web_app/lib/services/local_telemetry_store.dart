@@ -86,6 +86,38 @@ class LocalTelemetryStore {
     return [for (final row in rows) _mapEntry(row)];
   }
 
+  /// On-device RSRP history for the trailing 24 hours, oldest first.
+  Future<List<TelemetryEntry>> last24h() async {
+    final db = await _database();
+    final cutoff = toMytIso(
+      DateTime.now().toUtc().subtract(const Duration(hours: 24)),
+    );
+    final rows = await db.query(
+      _tableName,
+      where: 'recorded_at >= ?',
+      whereArgs: [cutoff],
+      orderBy: 'recorded_at ASC',
+    );
+    return [for (final row in rows) _mapEntry(row)];
+  }
+
+  /// Delete on-device history older than 24 hours; safe to call regularly.
+  Future<void> pruneOlderThan24h() async {
+    try {
+      final db = await _database();
+      final cutoff = toMytIso(
+        DateTime.now().toUtc().subtract(const Duration(hours: 24)),
+      );
+      await db.delete(
+        _tableName,
+        where: 'recorded_at < ?',
+        whereArgs: [cutoff],
+      );
+    } on Exception {
+      // Pruning is best-effort; never surface storage errors to the UI.
+    }
+  }
+
   TelemetryEntry _mapEntry(Map<String, Object?> row) {
     return TelemetryEntry(
       id: row['id'] as int?,

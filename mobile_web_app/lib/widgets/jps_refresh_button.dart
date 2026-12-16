@@ -3,10 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
 import '../state/jps_sync_state.dart';
+import '../state/location_state.dart';
 import 'glass.dart';
 
-/// Small refresh affordance: forces a live JPS Public InfoBanjir sync on tap
-/// and spins while the sync is in flight.
+/// Small refresh affordance: forces a live JPS Public InfoBanjir sync (for
+/// the current map pin's state) on tap and spins while the sync is in flight.
 class JpsRefreshButton extends StatelessWidget {
   const JpsRefreshButton({super.key});
 
@@ -22,7 +23,14 @@ class JpsRefreshButton extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         onTap: sync.syncing
             ? null
-            : () => context.read<JpsSyncState>().refresh(force: true),
+            : () {
+                final location = context.read<LocationState>();
+                context.read<JpsSyncState>().refresh(
+                      force: true,
+                      lat: location.current.lat,
+                      lon: location.current.lon,
+                    );
+              },
         child: SizedBox(
           width: 18,
           height: 18,

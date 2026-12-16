@@ -81,6 +81,27 @@ void main() {
     });
   });
 
+  group('stateCodeForPoint', () {
+    test('maps map pins to Malaysian state codes', () {
+      expect(stateCodeForPoint(1.5344, 103.6593), 'JHR');
+      expect(stateCodeForPoint(3.1390, 101.6869), 'WLP');
+      expect(stateCodeForPoint(2.9184, 101.6798), 'PTJ');
+      expect(stateCodeForPoint(2.7297, 101.9384), 'NSN');
+      expect(stateCodeForPoint(2.80, 101.80), 'NSN');
+      expect(stateCodeForPoint(2.745, 101.71), 'SEL');
+      expect(stateCodeForPoint(3.0730, 101.5180), 'SEL');
+      expect(stateCodeForPoint(2.2846, 102.3210), 'MLK');
+      expect(stateCodeForPoint(3.8166, 103.3260), 'PHG');
+      expect(stateCodeForPoint(5.3290, 103.1370), 'TRG');
+      expect(stateCodeForPoint(6.1180, 102.2380), 'KEL');
+      expect(stateCodeForPoint(4.5975, 101.0901), 'PRK');
+      expect(stateCodeForPoint(5.9800, 116.0720), 'SAB');
+      expect(stateCodeForPoint(1.5600, 110.3450), 'SRK');
+      expect(stateCodeForPoint(5.4140, 100.3290), 'PNG');
+      expect(stateCodeForPoint(6.045, 100.35), 'KDH');
+    });
+  });
+
   group('floodWarningsFor', () {
     test('escalates per state and skips normal stations', () {
       final warnings = DirectJpsService.floodWarningsFor(const [

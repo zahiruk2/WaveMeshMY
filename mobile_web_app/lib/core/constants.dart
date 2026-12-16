@@ -28,6 +28,26 @@ const carrierByMnc = <int, String>{
   152: 'Yes',
 };
 
+/// MNCs owned by each carrier, derived from [carrierByMnc] so the mapping
+/// never drifts. Used to filter SQLite tower queries by the selected
+/// carrier before row limits are applied.
+final Map<String, List<int>> mncsByCarrier = {
+  for (final carrier in majorCarriers)
+    carrier: [
+      for (final entry in carrierByMnc.entries)
+        if (entry.value == carrier) entry.key,
+    ],
+};
+
+/// Unifi domestic MOCN roaming: a Unifi (MNC 153) SIM registers on
+/// CelcomDigi RAN (502-13 / 502-19) when native Unifi towers are far away.
+/// Tower queries for Unifi widen to these MNCs when the nearest native
+/// 502-153 / 502-11 site is more than 10 km from the user.
+const unifiMocnFallbackMncs = [13, 19];
+
+const unifiNativeMnc = 153;
+const unifiMocnDistanceThresholdM = 10000.0;
+
 const carrierColors = <String, Color>{
   'Maxis': Color(0xFF10B981),
   'CelcomDigi': Color(0xFF2563EB),
